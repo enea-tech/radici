@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "tonejs": {
+      "commit": "0f161de1be02e74af8cf83638a8e6c8bb54609e1",
+      "computedHash": "e5fb3591bcf1615d38e8d67dfbec775a3929a4e0f036697f877f262ae2d8fdb6",
+      "skillPath": "SKILL.md",
+      "source": "plyght/tonejs-skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

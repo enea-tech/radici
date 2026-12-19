@@ -1,0 +1,53 @@
+/* Radici: colori e misure condivisi da tutta l'app.
+   Notte di festa nel Salento: mare di notte, pietra leccese, luci delle luminarie. */
+:root {
+  --mare-notte: #0e1b2c;   /* sfondo */
+  --fondale: #16283d;      /* pannelli */
+  --fondale-alto: #213a57; /* pulsanti spenti */
+  --mare-giorno: #1b4466;
+  --pietra: #ead9b5;       /* testo */
+  --pietra-tenue: #a89c84; /* testo secondario */
+  --luminaria: #ffb627;    /* acceso, accento principale */
+  --peperoncino: #e8442e;  /* mute */
+  --ulivo: #79b45c;        /* solo */
+  --legno: #6e4526;
+
+  --font-insegna: 'Shrikhand', Georgia, serif;
+  --font-testo: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --tocco-minimo: 44px; /* misura minima di un pulsante comodo col dito */
+  --raggio: 12px;
+
+  color-scheme: dark;
+  background: var(--mare-notte);
+  color: var(--pietra);
+  font-family: var(--font-testo);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  /* tenendo premuto un pulsante non deve comparire la selezione del testo né il menu "Copia" */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+:focus-visible {
+  outline: 3px solid var(--luminaria);
+  outline-offset: 4px;
+}

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Radici: un sole i cui raggi sono i sonagli del tamburello, sopra il mare di notte -->
+  <rect width="512" height="512" fill="#0E1B2C"/>
+  <rect y="384" width="512" height="128" fill="#1B4466"/>
+  <circle cx="256" cy="236" r="92" fill="#FFB627"/>
+  <g fill="#FFB627">
+    <circle cx="256" cy="108" r="13"/>
+    <circle cx="331.2" cy="132.4" r="13"/>
+    <circle cx="377.7" cy="196.4" r="13"/>
+    <circle cx="377.7" cy="275.6" r="13"/>
+    <circle cx="331.2" cy="339.6" r="13"/>
+    <circle cx="256" cy="364" r="13"/>
+    <circle cx="180.8" cy="339.6" r="13"/>
+    <circle cx="134.3" cy="275.6" r="13"/>
+    <circle cx="134.3" cy="196.4" r="13"/>
+    <circle cx="180.8" cy="132.4" r="13"/>
+  </g>
+  <g stroke="#FFB627" stroke-linecap="round" stroke-width="10" opacity="0.75">
+    <line x1="196" y1="414" x2="316" y2="414"/>
+    <line x1="216" y1="440" x2="296" y2="440"/>
+    <line x1="234" y1="466" x2="278" y2="466"/>
+  </g>
+</svg>

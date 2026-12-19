@@ -1,0 +1,136 @@
+.hello {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  gap: 24px;
+  padding: max(40px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  text-align: center;
+}
+
+.hello__titolo {
+  margin: 0;
+  font-family: var(--font-insegna);
+  font-weight: 400;
+  font-size: clamp(3.5rem, 18vw, 6rem);
+  line-height: 1;
+  color: var(--luminaria);
+}
+
+.hello__sottotitolo {
+  margin: 12px auto 0;
+  max-width: 30ch;
+  color: var(--pietra-tenue);
+}
+
+.hello__palco {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 40px;
+}
+
+.hello__stato {
+  margin: 0;
+  min-height: 3em; /* evita che la pagina salti quando cambia il messaggio */
+  max-width: 30ch;
+}
+
+.hello__stato[data-errore='true'] {
+  color: var(--peperoncino);
+}
+
+.hello__piede {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--pietra-tenue);
+}
+
+/* Il tamburello della pizzica: è il pulsante "Suona" */
+.tamburello {
+  --misura: min(66vw, 300px);
+  width: var(--misura);
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tamburello__corpo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  /* la pelle chiara, il cerchio di legno e l'ombra sul "pavimento" */
+  background: radial-gradient(circle at 38% 30%, #f7ebd0 0%, var(--pietra) 48%, #cdb684 100%);
+  box-shadow:
+    0 0 0 12px var(--legno),
+    0 0 0 14px #4f3019,
+    0 24px 48px rgb(0 0 0 / 0.5);
+  transition: transform 120ms ease-out;
+}
+
+.tamburello:active .tamburello__corpo {
+  transform: scale(0.97);
+}
+
+.tamburello__pelle {
+  font-family: var(--font-insegna);
+  font-size: clamp(2rem, 10vw, 3.25rem);
+  line-height: 1;
+  color: var(--mare-notte);
+}
+
+/* I sonagli (cimbalini) sul cerchio: si accendono come lampadine delle luminarie */
+.sonaglio {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  background: #b08a3e;
+  transform: rotate(calc(var(--i) * 36deg)) translateY(calc(var(--misura) / -2 - 6px));
+}
+
+.tamburello__corpo[data-suonato='true'] {
+  animation: scuoti 320ms ease-out;
+}
+
+.tamburello__corpo[data-suonato='true'] .sonaglio {
+  animation: accendi 900ms ease-out;
+}
+
+@keyframes accendi {
+  0%,
+  30% {
+    background: var(--luminaria);
+    box-shadow: 0 0 14px 4px rgb(255 182 39 / 0.75);
+  }
+  100% {
+    background: #b08a3e;
+    box-shadow: none;
+  }
+}
+
+@keyframes scuoti {
+  25% { rotate: -4deg; }
+  60% { rotate: 3deg; }
+  100% { rotate: 0deg; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tamburello__corpo[data-suonato='true'] {
+    animation: none;
+  }
+  .tamburello__corpo {
+    transition: none;
+  }
+}
