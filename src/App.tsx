@@ -1,74 +1,147 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import * as Tone from 'tone'
-import { isAudioSupported, unlockAudio } from './audio/engine'
-import './ui/hello.css'
+import { useCallback, useState } from 'react'
+import { isAudioSupported } from './audio/engine'
+import type { TrackId } from './core/project'
+import { GROOVES } from './data/grooves'
+import { useBeat, type AudioStatus } from './state/useBeat'
+import { Credits } from './ui/Credits'
+import { Mixer } from './ui/Mixer'
+import { Sheet } from './ui/Sheet'
+import { StepGrid } from './ui/StepGrid'
+import { StepMenu, type MenuTarget } from './ui/StepMenu'
+import { Tamburello } from './ui/Tamburello'
+import { GrooveField, TempoFields } from './ui/TransportBar'
+import './ui/app.css'
 
-const SONAGLI = Array.from({ length: 10 }, (_, i) => i)
-
-type Stato = 'spento' | 'acceso' | 'errore' | 'nonSupportato'
-
-const MESSAGGI: Record<Stato, string> = {
-  spento: "Tocca il tamburello per accendere l'audio.",
-  acceso: 'Audio acceso. Se non senti niente, alza il volume.',
-  errore: "L'audio non è partito. Tocca di nuovo il tamburello.",
+const MESSAGGI: Record<AudioStatus, string> = {
+  spento: 'Tocca Play per sentire il beat.',
+  carica: 'Carico i suoni…',
+  suona: '',
+  errore: "L'audio non è partito: controlla la connessione e tocca di nuovo Play.",
   nonSupportato: 'Questo browser non può suonare. Apri Radici con Safari o Chrome aggiornati.',
 }
 
-export default function App() {
-  const synthRef = useRef<Tone.Synth | null>(null)
-  const [colpi, setColpi] = useState(0)
-  const [stato, setStato] = useState<Stato>(() => (isAudioSupported() ? 'spento' : 'nonSupportato'))
-
-  // Libera il sintetizzatore quando la pagina viene chiusa
-  useEffect(
-    () => () => {
-      synthRef.current?.dispose()
-      synthRef.current = null
-    },
-    [],
+function StatoAudio() {
+  const audio = useBeat((s) => (isAudioSupported() ? s.audio : 'nonSupportato'))
+  const errore = audio === 'errore' || audio === 'nonSupportato'
+  return (
+    <p className="stato" role="status" data-errore={errore || undefined}>
+      {MESSAGGI[audio]}
+    </p>
   )
+}
 
-  async function suona() {
-    if (stato === 'nonSupportato') return
-    try {
-      await unlockAudio()
-      synthRef.current ??= new Tone.Synth({
-        oscillator: { type: 'triangle' },
-        envelope: { attack: 0.01, decay: 0.4, sustain: 0.15, release: 1.2 },
-        volume: -6,
-      }).toDestination()
-      synthRef.current.triggerAttackRelease('A3', '4n')
-      setColpi((n) => n + 1)
-      setStato('acceso')
-    } catch (errore) {
-      console.error('Audio non avviato:', errore)
-      setStato('errore')
-    }
+interface NotaProps {
+  sceglie: boolean
+  onSceglie: () => void
+}
+
+function NotaGroove({ sceglie, onSceglie }: NotaProps) {
+  const grooveId = useBeat((s) => s.grooveId)
+  const groove = GROOVES.find((g) => g.id === grooveId)
+  return (
+    <div className="nota">
+      {groove && (
+        <p>
+          <strong>{groove.name}</strong>, {groove.style}, {groove.bpm} BPM. {groove.description}
+        </p>
+      )}
+      <p className="aiuto">
+        {sceglie
+          ? 'Ora un tocco su uno step apre forza e raffica. Tocca di nuovo il tasto qui sotto per tornare ad accendere e spegnere.'
+          : 'Tocca uno step per accenderlo o spegnerlo. Per forza e raffica tienilo premuto (col mouse: tasto destro; da tastiera: Maiuscolo + Invio) oppure usa il tasto qui sotto.'}
+      </p>
+      <button type="button" className="tasto-testo tasto-scelta" aria-pressed={sceglie} onClick={onSceglie}>
+        Scegli forza e raffica
+      </button>
+    </div>
+  )
+}
+
+export default function App() {
+  const [vista, setVista] = useState<'griglia' | 'mixer'>('griglia')
+  const [pagina, setPagina] = useState<0 | 1>(0)
+  const [segui, setSegui] = useState(true)
+  const [menu, setMenu] = useState<MenuTarget | null>(null)
+  const [crediti, setCrediti] = useState(false)
+  const [sceglie, setSceglie] = useState(false)
+
+  // pagina dello step che suona: cambia solo due volte per battuta
+  const paginaSuono = useBeat((s) => (s.playhead < 0 ? null : s.playhead < 8 ? 0 : 1))
+  let paginaVista = segui && paginaSuono !== null ? paginaSuono : pagina
+  // col menu aperto la pagina resta ferma: alla chiusura lo step di partenza deve essere ancora visibile
+  if (menu) paginaVista = menu.step < 8 ? 0 : 1
+
+  const apriMenu = useCallback((id: TrackId, step: number) => setMenu({ id, step }), [])
+  const chiudiMenu = useCallback(() => setMenu(null), [])
+
+  function scegliPagina(p: 0 | 1) {
+    setPagina(p)
+    setSegui(false)
   }
 
   return (
-    <main className="hello">
-      <header>
-        <h1 className="hello__titolo">Radici</h1>
-        <p className="hello__sottotitolo">Beat reggae, dancehall, reggaeton e rap, con i colori del Sud.</p>
+    <div className="app" data-vista={vista}>
+      <header className="trasporto">
+        <Tamburello />
+        <div className="trasporto__testa">
+          <h1 className="trasporto__nome">Radici</h1>
+          <GrooveField />
+          <StatoAudio />
+        </div>
+        <TempoFields />
       </header>
 
-      <div className="hello__palco">
-        <button type="button" className="tamburello" onClick={suona}>
-          {/* key: a ogni colpo il tamburello si ricrea e l'animazione riparte */}
-          <span className="tamburello__corpo" key={colpi} data-suonato={colpi > 0}>
-            {SONAGLI.map((i) => (
-              <span key={i} className="sonaglio" style={{ '--i': i } as CSSProperties} />
-            ))}
-            <span className="tamburello__pelle">Suona</span>
-          </span>
-        </button>
-        <p className="hello__stato" role="status" data-errore={stato === 'errore' || stato === 'nonSupportato'}>
-          {MESSAGGI[stato]}
-        </p>
+      <div className="barra">
+        <div className="segmenti segmenti--vista" role="group" aria-label="Cosa vedere">
+          <button type="button" aria-pressed={vista === 'griglia'} onClick={() => setVista('griglia')}>
+            Griglia
+          </button>
+          <button type="button" aria-pressed={vista === 'mixer'} onClick={() => setVista('mixer')}>
+            Mixer
+          </button>
+        </div>
+        <div className="segmenti segmenti--pagine" role="group" aria-label="Pagina degli step">
+          <button type="button" aria-pressed={paginaVista === 0} aria-label="Step 1-8" onClick={() => scegliPagina(0)}>
+            1-8
+          </button>
+          <button type="button" aria-pressed={paginaVista === 1} aria-label="Step 9-16" onClick={() => scegliPagina(1)}>
+            9-16
+          </button>
+          <button
+            type="button"
+            className="segui"
+            aria-pressed={segui}
+            aria-label="Segui: la pagina va dietro allo step che suona"
+            onClick={() => setSegui((s) => !s)}
+          >
+            Segui
+          </button>
+        </div>
       </div>
 
-      <p className="hello__piede">Qui nascerà la tua drum machine.</p>
-    </main>
+      <main className="pannelli">
+        <section className="pannello-griglia" aria-label="Griglia">
+          <StepGrid page={paginaVista} onMenu={apriMenu} onTap={sceglie ? apriMenu : undefined} />
+          <NotaGroove sceglie={sceglie} onSceglie={() => setSceglie((v) => !v)} />
+        </section>
+        <Mixer />
+      </main>
+
+      <footer className="piede">
+        <button type="button" className="tasto-testo" onClick={() => setCrediti(true)}>
+          Crediti
+        </button>
+      </footer>
+
+      <StepMenu target={menu} onClose={chiudiMenu} />
+      <Sheet open={crediti} title="Crediti" onClose={() => setCrediti(false)}>
+        <Credits />
+        <div className="foglio__azioni">
+          <button type="button" className="tasto-testo tasto-testo--pieno" onClick={() => setCrediti(false)}>
+            Chiudi
+          </button>
+        </div>
+      </Sheet>
+    </div>
   )
 }

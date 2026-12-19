@@ -1,0 +1,22 @@
+Campioni Roland TR-808 usati da Radici
+
+Autore: Michael Fischer (Technopolis), "Roland TR-808 Rhythm Composer Sound Sample Set 1.0.0", 1994.
+Registrati direttamente da una TR-808 vera. Nel testo originale l'autore li dichiara "ABSOLUTELY FREE!".
+Fonte dei file .m4a: https://github.com/smpldsnds/drum-machines (cartella TR-808), che li presenta come campioni liberi.
+Il testo originale dell'autore e' nel file TR808.TXT della stessa cartella.
+
+File e manopole della 808 (posizioni 00, 25, 50, 75, 10 = massimo):
+  bd5025  kick corta       (tone 5.0, decay 2.5)
+  bd2550  kick media       (tone 2.5, decay 5.0)
+  bd2510  kick lunga       (tone 2.5, decay massimo)
+  sd5025  snare secca      (tone 5.0, snappy 2.5)
+  sd5075  snare piena      (tone 5.0, snappy 7.5)
+  rs      rimshot
+  cp      clap
+  ch      hi-hat chiuso
+  oh25    hi-hat aperto corto (decay 2.5)
+  oh75    hi-hat aperto lungo (decay 7.5)
+  ma      maracas (shaker)
+  mc50    conga media      (tuning 5.0)
+
+I file non sono stati modificati.

@@ -1,0 +1,626 @@
+/* La drum machine. Dal telefono in su: 8 step per pagina, poi 16, poi il mixer accanto alla griglia. */
+.app {
+  --step-spento: #1c3350;
+  --step-spento-alt: #24405f; /* battiti alterni: aiuta a contare 1, 2, 3, 4 */
+  --step-bordo: #5b7799; /* il contorno dello step spento si vede anche al sole (contrasto 3:1) */
+  --bordo: rgb(234 217 181 / 0.12);
+  max-width: 1320px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+
+/* ---------- pulsanti ---------- */
+.tasto,
+.tasto-testo {
+  min-width: var(--tocco-minimo);
+  min-height: var(--tocco-minimo);
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio);
+  background: var(--fondale-alto);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tasto {
+  padding: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.tasto-testo {
+  padding: 0 16px;
+  background: transparent;
+}
+
+.tasto-testo--pieno {
+  border-color: transparent;
+  background: var(--luminaria);
+  color: var(--mare-notte);
+  font-weight: 700;
+}
+
+.tasto-scelta {
+  justify-self: start;
+}
+
+.tasto-scelta[aria-pressed='true'] {
+  border-color: var(--luminaria);
+  color: var(--luminaria);
+  font-weight: 700;
+}
+
+.tasto-testo:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* M e S: testo grande così il colore scuro si legge bene sul rosso */
+.tasto--muto[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--peperoncino);
+  color: var(--mare-notte);
+}
+
+.tasto--solo[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--ulivo);
+  color: var(--mare-notte);
+}
+
+/* ---------- campi: tendine e cursori ---------- */
+select {
+  width: 100%;
+  min-height: var(--tocco-minimo);
+  padding: 0 34px 0 12px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio);
+  appearance: none;
+  background: var(--fondale-alto)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ead9b5' stroke-width='2'/%3E%3C/svg%3E")
+    no-repeat right 12px center;
+  color: inherit;
+  font: inherit;
+  font-size: 1rem; /* sotto i 16 px Safari su iPhone fa lo zoom */
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.cursore {
+  --pieno: 50%;
+  width: 100%;
+  height: var(--tocco-minimo);
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cursore::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--luminaria) var(--pieno), var(--fondale-alto) var(--pieno));
+}
+
+.cursore::-webkit-slider-thumb {
+  width: 26px;
+  height: 26px;
+  margin-top: -10px;
+  border: 4px solid var(--mare-notte);
+  border-radius: 50%;
+  -webkit-appearance: none;
+  background: var(--luminaria);
+}
+
+.cursore::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--luminaria) var(--pieno), var(--fondale-alto) var(--pieno));
+}
+
+.cursore::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 4px solid var(--mare-notte);
+  border-radius: 50%;
+  background: var(--luminaria);
+}
+
+.cursore:focus-visible {
+  outline-offset: 0;
+}
+
+/* ---------- trasporto: tamburello, nome, groove, velocità e swing ---------- */
+.trasporto {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'tamburello testa'
+    'tempo tempo';
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 4px;
+  padding: 6px 12px 10px 6px;
+  border-radius: 18px;
+  background: var(--fondale);
+}
+
+.tamburello {
+  grid-area: tamburello;
+}
+
+.trasporto__testa {
+  grid-area: testa;
+  display: grid;
+  gap: 6px;
+}
+
+.trasporto__nome {
+  margin: 0;
+  font-family: var(--font-insegna);
+  font-weight: 400;
+  font-size: 1.75rem;
+  line-height: 1;
+  color: var(--luminaria);
+}
+
+.tempo {
+  grid-area: tempo;
+  display: grid;
+  gap: 4px;
+  padding-left: 6px;
+}
+
+.campo {
+  display: grid;
+  grid-template-columns: 4.25rem minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.campo__nome {
+  display: grid;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  color: var(--pietra-tenue);
+}
+
+.campo__valore {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--pietra);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.campo__regola {
+  display: grid;
+  grid-template-columns: var(--tocco-minimo) minmax(0, 1fr) var(--tocco-minimo);
+  align-items: center;
+  gap: 6px;
+}
+
+.stato {
+  margin: 0;
+  min-height: 2.5em; /* la pagina non salta quando il messaggio cambia */
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  color: var(--pietra-tenue);
+}
+
+.stato[data-errore] {
+  color: var(--peperoncino-testo);
+}
+
+/* ---------- barra: griglia/mixer e pagine ---------- */
+.barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.segmenti {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 14px;
+  background: var(--fondale);
+}
+
+.segmenti button {
+  min-width: var(--tocco-minimo);
+  min-height: var(--tocco-minimo);
+  padding: 0 12px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--pietra-tenue);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.segmenti button[aria-pressed='true'] {
+  background: var(--fondale-alto);
+  color: var(--pietra);
+  font-weight: 700;
+}
+
+.segmenti .segui[aria-pressed='true'] {
+  color: var(--luminaria);
+}
+
+.app[data-vista='mixer'] .segmenti--pagine {
+  visibility: hidden;
+}
+
+/* ---------- pannelli ---------- */
+.pannelli {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+
+.pannello-griglia {
+  display: grid;
+  gap: 12px;
+}
+
+.pannello__titolo {
+  margin: 0;
+  font-family: var(--font-insegna);
+  font-weight: 400;
+  font-size: 1.25rem;
+  color: var(--luminaria);
+}
+
+.aiuto {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--pietra-tenue);
+}
+
+.nota {
+  display: grid;
+  gap: 6px;
+  max-width: 70ch;
+  padding-inline: 4px;
+}
+
+.nota p {
+  margin: 0;
+}
+
+.nota strong {
+  color: var(--luminaria);
+}
+
+/* ---------- griglia degli step ---------- */
+.griglia {
+  display: grid;
+  gap: 4px;
+}
+
+.riga {
+  display: grid;
+  gap: 1px;
+}
+
+.riga__nome {
+  overflow: hidden;
+  padding-inline: 4px;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  color: var(--pietra-tenue);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.riga__nome em {
+  font-style: normal;
+  font-weight: 700;
+}
+
+.riga[data-stato='muto'] .riga__nome em {
+  color: var(--peperoncino-testo);
+}
+
+.riga[data-stato='solo'] .riga__nome em {
+  color: var(--ulivo);
+}
+
+.riga__step {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+/* lo step è tutto il riquadro (il tocco arriva fino al bordo); il disegno sta dentro */
+.step {
+  position: relative;
+  min-width: 0;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.step::before {
+  content: '';
+  position: absolute;
+  inset: 3px 2px;
+  border-radius: 8px;
+  background: var(--step-spento);
+}
+
+.step[data-battito='1']::before {
+  background: var(--step-spento-alt);
+}
+
+.step[data-forza='0']::before {
+  box-shadow: inset 0 0 0 1px var(--step-bordo);
+}
+
+/* la forza si vede dalla luce: piano, medio, forte */
+.step[data-forza='1']::before {
+  background: color-mix(in srgb, var(--luminaria) 60%, var(--fondale-alto));
+}
+
+.step[data-forza='2']::before {
+  background: color-mix(in srgb, var(--luminaria) 80%, var(--fondale-alto));
+}
+
+.step[data-forza='3']::before {
+  background: var(--luminaria);
+  box-shadow: 0 0 12px rgb(255 182 39 / 0.4);
+}
+
+/* lo step che suona adesso: anello chiaro fuori e scuro dentro, si vede anche sull'oro */
+.step[data-ora]::before {
+  outline: 2px solid var(--pietra);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 4px var(--mare-notte);
+}
+
+.step[data-ora][data-forza='0']::before {
+  background: #3b587a;
+}
+
+.riga[data-stato='muto'] .step::before,
+.riga[data-stato='zitto'] .step::before {
+  opacity: 0.35;
+}
+
+.step:focus-visible {
+  outline-offset: -2px;
+}
+
+.step__raffica {
+  position: absolute;
+  inset: auto 0 7px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--mare-notte);
+  pointer-events: none;
+}
+
+/* iPhone in verticale: una pagina da 8 step alla volta */
+@media (max-width: 699.98px) {
+  .griglia[data-pagina='0'] .step[data-meta='1'],
+  .griglia[data-pagina='1'] .step[data-meta='0'] {
+    display: none;
+  }
+}
+
+@media (min-width: 700px) {
+  .riga__step {
+    grid-template-columns: repeat(16, minmax(0, 1fr));
+  }
+
+  .segmenti--pagine {
+    display: none;
+  }
+
+  /* iPhone in orizzontale e tablet: velocità e swing accanto al tamburello, si guadagna altezza */
+  .trasporto {
+    grid-template-areas:
+      'tamburello testa'
+      'tamburello tempo';
+  }
+}
+
+/* schermo basso (iPhone in orizzontale): tamburello più piccolo, più spazio alla griglia */
+@media (max-height: 500px) {
+  .tamburello {
+    --misura: 84px;
+  }
+}
+
+/* computer: il nome della traccia sta a sinistra della riga */
+@media (min-width: 1000px) {
+  .trasporto {
+    grid-template-columns: auto minmax(0, 20rem) minmax(0, 1fr);
+    grid-template-areas: 'tamburello testa tempo';
+    column-gap: 24px;
+  }
+
+  .trasporto__nome {
+    font-size: 2.25rem;
+  }
+
+  .tempo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+
+  .riga {
+    grid-template-columns: 8rem minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+  }
+
+  .riga__nome {
+    font-size: 0.9375rem;
+  }
+
+  /* nella colonna a lato "muto", "solo" e "non si sente" vanno sotto il nome */
+  .riga__nome em {
+    display: block;
+    font-size: 0.8125rem;
+  }
+}
+
+/* ---------- mixer ---------- */
+.mixer {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.mixer__riga {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(5.5rem, 0.8fr) var(--tocco-minimo) var(--tocco-minimo);
+  align-items: center;
+  gap: 6px;
+}
+
+.mixer__suono--fisso {
+  padding-left: 13px;
+}
+
+/* sotto i 1340 px si vede la griglia oppure il mixer; sopra, tutti e due */
+@media (max-width: 1339.98px) {
+  .app[data-vista='griglia'] .mixer,
+  .app[data-vista='mixer'] .pannello-griglia {
+    display: none;
+  }
+}
+
+@media (min-width: 1340px) {
+  .pannelli {
+    grid-template-columns: 25rem minmax(0, 1fr);
+  }
+
+  .mixer {
+    order: -1;
+    padding: 12px;
+    border-radius: 18px;
+    background: var(--fondale);
+  }
+
+  .segmenti--vista {
+    display: none;
+  }
+}
+
+.piede {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ---------- finestre (menu dello step, crediti) ---------- */
+.foglio {
+  width: min(100% - 16px, 30rem);
+  max-height: min(88dvh, 42rem);
+  margin: auto auto max(8px, env(safe-area-inset-bottom));
+  padding: 0;
+  border: 1px solid var(--bordo);
+  border-radius: 20px;
+  background: var(--fondale);
+  color: var(--pietra);
+}
+
+.foglio::backdrop {
+  background: rgb(4 9 16 / 0.72);
+}
+
+@media (min-width: 700px) {
+  .foglio {
+    margin: auto;
+  }
+}
+
+.foglio__dentro {
+  display: grid;
+  gap: 18px;
+  padding: 20px;
+}
+
+.foglio__titolo {
+  margin: 0;
+  font-family: var(--font-insegna);
+  font-weight: 400;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  color: var(--luminaria);
+}
+
+.foglio__azioni {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.scelta {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.scelta legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 0.875rem;
+  color: var(--pietra-tenue);
+}
+
+.scelta__opzioni {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
+  gap: 6px;
+}
+
+.scelta__opzioni button {
+  min-height: 48px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio);
+  background: var(--fondale-alto);
+  font-weight: 700;
+  text-transform: capitalize;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.scelta__opzioni button[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--luminaria);
+  color: var(--mare-notte);
+}
+
+.crediti h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.crediti p,
+.crediti ul {
+  margin: 0 0 14px;
+}
+
+.crediti ul {
+  padding-left: 1.2em;
+}
+
+.crediti a {
+  color: var(--luminaria);
+}

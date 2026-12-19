@@ -1,0 +1,48 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+
+interface Props {
+  open: boolean
+  title: string
+  onClose: () => void
+  children: ReactNode
+}
+
+/** Finestra che sale dal basso (su computer al centro). Esc o un tocco fuori la chiudono. */
+export function Sheet({ open, title, onClose, children }: Props) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  // si chiude solo se il dito è sia sceso sia salito fuori dalla finestra:
+  // così il dito che ha aperto il menu con la pressione lunga non lo richiude subito
+  const downOutside = useRef(false)
+
+  useEffect(() => {
+    const dialog = ref.current
+    if (!dialog) return
+    if (open && !dialog.open) dialog.showModal()
+    else if (!open && dialog.open) dialog.close()
+  }, [open])
+
+  return (
+    <dialog
+      ref={ref}
+      className="foglio"
+      aria-labelledby={titleId}
+      onClose={onClose}
+      onPointerDown={(e) => {
+        downOutside.current = e.target === e.currentTarget
+      }}
+      onClick={(e) => {
+        if (downOutside.current && e.target === e.currentTarget) onClose()
+      }}
+    >
+      {open && (
+        <div className="foglio__dentro">
+          <h2 id={titleId} className="foglio__titolo">
+            {title}
+          </h2>
+          {children}
+        </div>
+      )}
+    </dialog>
+  )
+}

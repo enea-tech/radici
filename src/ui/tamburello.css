@@ -1,0 +1,74 @@
+/* Il tamburello della pizzica: è il tasto Play.
+   I 16 sonagli sul cerchio sono i 16 step e si accendono come le lampadine delle luminarie. */
+.tamburello {
+  --misura: clamp(88px, 24vw, 140px);
+  width: var(--misura);
+  aspect-ratio: 1;
+  margin: 14px; /* spazio per il cerchio di legno e i sonagli */
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tamburello__corpo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  /* la pelle chiara, il cerchio di legno e l'ombra */
+  background: radial-gradient(circle at 38% 30%, #f7ebd0 0%, var(--pietra) 48%, #cdb684 100%);
+  box-shadow:
+    0 0 0 10px var(--legno),
+    0 0 0 12px #4f3019,
+    0 16px 32px rgb(0 0 0 / 0.5);
+  transition: transform 120ms ease-out;
+}
+
+.tamburello:active .tamburello__corpo {
+  transform: scale(0.96);
+}
+
+.tamburello__pelle {
+  font-family: var(--font-insegna);
+  font-size: calc(var(--misura) * 0.25);
+  line-height: 1;
+  color: var(--mare-notte);
+}
+
+.tamburello[aria-busy='true'] .tamburello__pelle {
+  opacity: 0.45;
+}
+
+.sonaglio {
+  --taglia: max(7px, calc(var(--misura) * 0.075));
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--taglia);
+  height: var(--taglia);
+  margin: calc(var(--taglia) / -2) 0 0 calc(var(--taglia) / -2);
+  border-radius: 50%;
+  background: #8a6a2e;
+  transform: rotate(calc(var(--i) * 22.5deg)) translateY(calc(var(--misura) / -2 - 5px));
+}
+
+/* il primo step di ogni battito ha il sonaglio un po' più grande: aiuta a contare 1, 2, 3, 4 */
+.sonaglio:nth-child(4n + 1) {
+  --taglia: max(9px, calc(var(--misura) * 0.1));
+}
+
+.sonaglio[data-acceso='true'] {
+  background: var(--luminaria);
+  box-shadow: 0 0 10px 3px rgb(255 182 39 / 0.7);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tamburello__corpo {
+    transition: none;
+  }
+}
