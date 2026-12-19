@@ -28,7 +28,8 @@ Web app installabile (PWA) per creare beat nello stile dell'utente: reggae e dan
 - **Zustand 5** per lo stato (da Fase 1).
 - **vite-plugin-pwa 2** (`registerType: 'autoUpdate'`). Icone generate da `public/icon.svg` tramite `pwa-assets.config.ts`. Il service worker mette in cache anche i `.m4a`.
 - **Font**: Shrikhand (`@fontsource/shrikhand`, licenza OFL), incluso nell'app, per nome e titoli. Per il resto il carattere di sistema.
-- **Hosting**: GitHub Pages, repository pubblico `radici`, con `base: '/radici/'` in `vite.config.ts`. Pubblicazione automatica con `.github/workflows/deploy.yml` (test, poi build, poi pubblicazione).
+- **Hosting**: GitHub Pages, repository pubblico `enea-tech/radici`, con `base: '/radici/'` in `vite.config.ts`. Pubblicazione automatica con `.github/workflows/deploy.yml` (test, poi build, poi pubblicazione): basta un `git push`.
+- **GitHub**: sul PC ci sono due account salvati (`enea-tech` ed `eneapalumbo3-dot`). Il remote è `https://enea-tech@github.com/enea-tech/radici.git`, così git usa sempre `enea-tech`. I commit di questo progetto escono a nome `enea-tech` con l'email anonima `129226350+enea-tech@users.noreply.github.com` (config locale del repository): non usare l'email personale.
 - **Test**: Vitest per la logica (`src/**/*.test.ts`). Playwright per il browser (`tests/e2e/*.e2e.ts`), sempre su una build nuova.
 - Salvataggio futuro: IndexedDB (Fase 3). Nessun account, nessun server.
 
@@ -70,7 +71,7 @@ docs/        prompt originale, piano e documentazione
 - In questa installazione un hook ("Fact-Forcing Gate") chiede, prima di creare o modificare un file, chi lo usa e l'istruzione dell'utente: va soddisfatto, non aggirato.
 
 ## Stato delle fasi
-- [x] **Fase 0**: progetto base, pagina "Hello beat" con il tamburello, PWA, test. *(Pubblicazione su GitHub Pages: in attesa del repository dell'utente.)*
+- [x] **Fase 0**: progetto base, pagina "Hello beat" con il tamburello, PWA, test, pubblicata su https://enea-tech.github.io/radici/ *(da provare dall'utente su iPhone, anche in modalità silenziosa)*
 - [ ] **Fase 1**: drum machine a 16 step (piano approvato in `docs/piano-fasi-0-1.md`)
 - [ ] Fase 2: basso, accordi e melodia
 - [ ] Fase 3: mix, effetti, salvataggio, export WAV
