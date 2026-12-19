@@ -4,8 +4,10 @@ import type { TrackId } from './core/project'
 import { GROOVES } from './data/grooves'
 import { useBeat, type AudioStatus } from './state/useBeat'
 import { Credits } from './ui/Credits'
+import { FileBar } from './ui/FileBar'
 import { Mixer } from './ui/Mixer'
 import { Sheet } from './ui/Sheet'
+import { SoundSheet } from './ui/SoundSheet'
 import { StepGrid } from './ui/StepGrid'
 import { StepMenu, type MenuTarget } from './ui/StepMenu'
 import { Tamburello } from './ui/Tamburello'
@@ -64,6 +66,7 @@ export default function App() {
   const [menu, setMenu] = useState<MenuTarget | null>(null)
   const [crediti, setCrediti] = useState(false)
   const [sceglie, setSceglie] = useState(false)
+  const [suono, setSuono] = useState<TrackId | null>(null)
 
   // pagina dello step che suona: cambia solo due volte per battuta
   const paginaSuono = useBeat((s) => (s.playhead < 0 ? null : s.playhead < 8 ? 0 : 1))
@@ -73,6 +76,11 @@ export default function App() {
 
   const apriMenu = useCallback((id: TrackId, step: number) => setMenu({ id, step }), [])
   const chiudiMenu = useCallback(() => setMenu(null), [])
+  // dal menu dello step si passa alla scheda Suono: una finestra alla volta
+  const apriSuono = useCallback((id: TrackId) => {
+    setMenu(null)
+    setSuono(id)
+  }, [])
 
   function scegliPagina(p: 0 | 1) {
     setPagina(p)
@@ -81,10 +89,10 @@ export default function App() {
 
   return (
     <div className="app" data-vista={vista}>
+      <FileBar />
       <header className="trasporto">
         <Tamburello />
         <div className="trasporto__testa">
-          <h1 className="trasporto__nome">Radici</h1>
           <GrooveField />
           <StatoAudio />
         </div>
@@ -121,10 +129,10 @@ export default function App() {
 
       <main className="pannelli">
         <section className="pannello-griglia" aria-label="Griglia">
-          <StepGrid page={paginaVista} onMenu={apriMenu} onTap={sceglie ? apriMenu : undefined} />
+          <StepGrid page={paginaVista} onMenu={apriMenu} onTap={sceglie ? apriMenu : undefined} onSound={apriSuono} />
           <NotaGroove sceglie={sceglie} onSceglie={() => setSceglie((v) => !v)} />
         </section>
-        <Mixer />
+        <Mixer onSound={apriSuono} />
       </main>
 
       <footer className="piede">
@@ -133,7 +141,8 @@ export default function App() {
         </button>
       </footer>
 
-      <StepMenu target={menu} onClose={chiudiMenu} />
+      <StepMenu target={menu} onClose={chiudiMenu} onSound={apriSuono} />
+      <SoundSheet id={suono} onClose={() => setSuono(null)} />
       <Sheet open={crediti} title="Crediti" onClose={() => setCrediti(false)}>
         <Credits />
         <div className="foglio__azioni">

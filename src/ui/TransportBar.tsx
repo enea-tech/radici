@@ -8,9 +8,8 @@ export function GrooveField() {
   const chooseGroove = useBeat((s) => s.chooseGroove)
 
   function onGroove(id: string) {
-    // in Fase 1 non c'è salvataggio: meglio chiedere prima di buttare il lavoro
-    const conferma = 'Il groove nuovo sostituisce il beat che hai cambiato. Vuoi continuare?'
-    if (useBeat.getState().edited && !window.confirm(conferma)) return
+    const conferma = 'Il groove nuovo sostituisce le modifiche non salvate. Vuoi continuare?'
+    if (useBeat.getState().dirty && !window.confirm(conferma)) return
     chooseGroove(id)
   }
 

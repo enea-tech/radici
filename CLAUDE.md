@@ -31,27 +31,36 @@ Web app installabile (PWA) per creare beat nello stile dell'utente: reggae e dan
 - **Hosting**: GitHub Pages, repository pubblico `enea-tech/radici`, con `base: '/radici/'` in `vite.config.ts`. Pubblicazione automatica con `.github/workflows/deploy.yml` (test, poi build, poi pubblicazione): basta un `git push`.
 - **GitHub**: sul PC ci sono due account salvati (`enea-tech` ed `eneapalumbo3-dot`). Il remote è `https://enea-tech@github.com/enea-tech/radici.git`, così git usa sempre `enea-tech`. I commit di questo progetto escono a nome `enea-tech` con l'email anonima `129226350+enea-tech@users.noreply.github.com` (config locale del repository): non usare l'email personale.
 - **Test**: Vitest per la logica (`src/**/*.test.ts`). Playwright per il browser (`tests/e2e/*.e2e.ts`), sempre su una build nuova.
-- Salvataggio futuro: IndexedDB (Fase 3). Nessun account, nessun server.
+- Salvataggio: IndexedDB nel browser (beat salvati e lavoro in corso) e file `.json` da scaricare e riaprire. Nessun account, nessun server.
 
 ### Struttura
 ```
-src/core/    logica pura: project.ts (schema v1 e funzioni che lo modificano), playback.ts (whoPlays, mute/solo, raffiche)
-src/audio/   engine.ts (avvio audio, iPhone), drumKit.ts (canali, campioni, synth), beatPlayer.ts (scheduler, play/stop)
-src/state/   useBeat.ts: store Zustand (progetto, groove, stato audio, playhead). Ogni modifica passa da edit(fn) con una funzione di src/core
-src/ui/      componenti e stile (tokens.css = colori, app.css = layout, tamburello.css = tasto Play)
-src/data/    sounds.ts (suoni e nomi delle tracce), grooves.ts (groove pronti scritti come testo '3...2...')
+src/core/    logica pura: project.ts (schema v2, manopole, kit e funzioni che li modificano), projectFile.ts (controlla i file aperti, migra v1 → v2),
+             playback.ts (whoPlays, mute/solo, raffiche, stepStart), soundMath.ts (manopole → secondi, hertz, mandate), wav.ts (codifica WAV)
+src/audio/   engine.ts (avvio audio, iPhone), sampleBank.ts (campioni e suoni sintetizzati, decodificati una volta), drumKit.ts (catena per traccia,
+             riverbero ed eco, voci), beatPlayer.ts (scheduler, play/stop, Prova, blocco durante l'export), exportWav.ts (Tone.Offline)
+src/storage/ db.ts (IndexedDB: beat salvati e lavoro in corso), files.ts (scarica, condividi, apri file)
+src/state/   useBeat.ts: store Zustand (progetto, groove, beat salvato, modifiche non salvate, audio, playhead) e salvataggio automatico.
+             Ogni modifica passa da edit(fn) con una funzione di src/core
+src/ui/      componenti e stile (tokens.css = colori, app.css = layout, tamburello.css = tasto Play). FileBar (barra in alto e finestre
+             dei file), SoundSheet (scheda Suono), Manopola, Mixer, StepGrid, StepMenu, Sheet (finestra che sale dal basso)
+src/data/    sounds.ts (23 suoni divisi per famiglia, nomi delle tracce), kits.ts (6 kit per genere), grooves.ts (groove pronti come testo '3...2...')
 public/      icon.svg, campioni 808 in public/samples/tr808/ (con CREDITI.txt)
 docs/        prompt originale, piano e documentazione
 ```
 
-### Come funziona il suono (Fase 1)
-- Il tamburello è il tasto Play: al primo tocco sblocca l'audio, carica i 12 campioni (`Tone.loaded()`) e avvia il Transport.
+### Come funziona il suono
+- Il tamburello è il tasto Play: al primo tocco sblocca l'audio, prepara la batteria e avvia il Transport.
+- `sampleBank.ts`: scarica e decodifica i campioni una volta sola (in parallelo, ognuno con il suo errore) e taglia il silenzio in coda. Bongo, darbuka e tamburello sono sintetizzati con `Tone.Offline`, **uno alla volta**: due `Tone.Offline` insieme si rubano il contesto audio globale.
+- Ogni colpo è un `ToneBufferSource` nuovo (intonazione = `playbackRate`, attacco e rilascio = fade, lunghezza = durata). Va sempre impostato `onended`: solo così Tone libera la voce.
+- Catena per traccia: filtro → spinta (`WaveShaper`, collegato solo se serve) → `Channel` (volume, pan) → `Limiter(-1)`. Dal canale partono due mandate (`Gain` collegati a mano) verso un riverbero e un eco condivisi. Le mandate `send`/`receive` di Tone non si usano: hanno un elenco unico per tutti i contesti e nell'export si rompono.
+- **Lo stesso codice** (`createDrumKit` e `playStep`) suona dal vivo e nell'export: il WAV suona come l'app. L'export usa `stepStart` (swing compreso) e aggiunge 2 s di coda; durante il calcolo il Play è bloccato.
 - `beatPlayer.ts`: `scheduleRepeat(onStep, '16n')`; a ogni sedicesimo legge il progetto **attuale** dallo store, chiede a `whoPlays` chi suona e programma i colpi all'orario `time` di Tone. Le raffiche dividono lo step in parti uguali. La luce dello step passa da `getDraw()`.
 - Swing: `transport.swing = swing / 100` con `swingSubdivision = '16n'` (50% = sensazione a terzina). Tone ritarda i sedicesimi dispari di 2/3 × swing, quindi le raffiche usano la durata vera dello step (`stepLength` in `playback.ts`), non il sedicesimo pieno.
 - Mix: un `Tone.Channel` per traccia e un `Limiter(-1)` finale. Il mute e il solo li decide `isAudible` in `src/core`; volume e mute vanno in **un solo valore** (`volume.value = audible ? gainToDb(v) : -Infinity`): il `.mute` di Tone scambia il volume 0 per "muto" e lo riporta a tutto volume.
 - Caricamento: un'attesa (`onload`/`onerror`) per ogni campione. `Tone.loaded()` non va bene: aspetta solo il primo download e non vede gli altri che falliscono.
 - `play()` ha il blocco `starting`: due tocchi veloci su Play non devono creare due motori.
-- Forza → volume: piano 0.35, medio 0.65, forte 1. L'hi-hat chiuso taglia l'aperto (`releaseAll`).
+- Forza → volume: piano 0.35, medio 0.65, forte 1. L'hi-hat chiuso taglia le voci dell'aperto che stanno suonando.
 
 ## Comandi
 - `npm run dev`: app in sviluppo su http://localhost:5173/radici/
@@ -67,21 +76,35 @@ docs/        prompt originale, piano e documentazione
 ## Decisioni prese con l'utente
 - Nome **Radici**. Cartella `C:\Users\eneap\progetti\radici`, fuori da OneDrive.
 - Griglia su iPhone in verticale: **due pagine da 8 step** (tasto 1-8 / 9-16, la pagina segue il suono). In orizzontale e sul computer, tutti e 16.
-- Batteria: campioni TR-808 di Michael Fischer (1994, "absolutely free") da `smpldsnds/drum-machines`, in formato `.m4a`. Bongo e darbuka sintetizzati.
+- Batteria: campioni TR-808 di Michael Fischer (1994, "absolutely free") da `smpldsnds/drum-machines`, in formato `.m4a` (20 file). Bongo, darbuka e tamburello sintetizzati.
 - Trap rolls con la "raffica" per step (1-4 colpi), scelta tenendo premuto lo step insieme alla dinamica.
 - Su iPhone in verticale il nome della traccia sta **sopra** la riga: con 8 step da 44 px non c'è spazio a lato. Volume, suono, M e S stanno nella vista **Mixer** (tasto Griglia/Mixer); da 1340 px in su griglia e mixer sono affiancati.
-- All'avvio c'è il groove **Boom bap** (90 BPM, il default della specifica). Cambiare groove dopo aver modificato il beat chiede conferma (in Fase 1 non c'è salvataggio).
+- La prima volta parte il groove **Boom bap** (90 BPM, il default della specifica). Dopo, all'avvio torna **l'ultimo lavoro in corso** (salvato da solo dopo 0,4 s e quando l'app va in secondo piano), anche se non era salvato con un nome.
+- Cambiare groove, aprire un altro beat o un file chiede conferma **solo se ci sono modifiche non salvate**.
 - Il tasto **Segui** fa andare la pagina dietro allo step che suona; scegliere una pagina a mano lo spegne. Col menu dello step aperto la pagina resta ferma.
 - Oltre alla pressione lunga c'è il tasto **Scegli forza e raffica** sotto la griglia: acceso, un tocco apre il menu. Serve a chi non scopre la pressione lunga e a VoiceOver.
 - Velocità e swing hanno i tasti −/+ (su iPhone un cursore si muove solo trascinando).
+- **Ordine delle fasi cambiato** (Fase 2): l'utente ha chiesto prima il salvataggio con nome e i suoni personalizzabili, presi da FL Studio (completezza) e GarageBand (facilità). Il tutorial (uso, strumenti, sonorità dei generi) arriva alla fine di tutte le fasi, anche dentro l'app.
+- Salvataggio: tasto **Salva** (la prima volta chiede il nome; Ctrl/Cmd+S sul computer), **I miei beat** toccando il nome in alto (apri, rinomina, duplica, scarica, elimina con conferma), menu **File** (nuovo, salva con nome, scarica/apri il file `.json`, esporta audio).
+- Export solo **WAV** (16 bit stereo), 1/2/4/8 battute più 2 s di coda. In due passi (crea, poi salva/condividi) perché iPhone vuole un tocco fresco per aprire Condividi. Sul computer Chrome/Edge fanno scegliere cartella e nome.
+- **Scheda Suono** per ogni traccia (dal mixer, dal menu dello step, dal nome della traccia da 1000 px): qualsiasi suono su qualsiasi traccia, 7 manopole semplici (Volume, Intonazione, Lunghezza, Tono, Spinta, Riverbero, Eco) e **Avanzate** (Attacco, Rilascio, Risonanza, Pan, filtro passa-basso/alto, Al contrario). Prova, Ripristina (torna al kit), doppio tocco su una manopola = valore di partenza.
+- **Kit** per genere (Roots, Dancehall, Dembow, Boom bap, Trap 808, Mediterraneo): suoni e manopole di tutte le tracce. Ogni groove porta il suo kit; dal mixer si cambia solo il kit, e se hai cambiato i suoni a mano chiede conferma.
 
 ## Limiti e note utili
 - **iPhone e modalità silenziosa**: `navigator.audioSession.type = 'playback'` (Safari, iOS 17+), in `src/audio/iosSession.ts`. Nessun test automatico può simularlo: lo prova l'utente sul telefono.
 - **iOS ferma l'audio** delle web app in secondo piano o a schermo spento.
 - **iPhone in orizzontale**: 8 tracce da 44 px non stanno nei 393 px di altezza, quindi la pagina scorre in verticale.
-- In Fase 1 il beat non si salva: ricaricando la pagina torna il groove di partenza.
+- **Safari non installato**: se il sito non si apre per 7 giorni, iOS può cancellare i beat salvati nell'app. Con Radici installata sulla Home non succede; conviene comunque scaricare ogni tanto il file del beat. L'app chiede al browser di tenere i dati (`navigator.storage.persist`).
+- Su iPhone i file passano sempre dal pannello **Condividi**: la cartella si sceglie lì.
+- Il WAV pesa circa 10 MB al minuto. Niente MP3: servirebbe una libreria da valutare per licenza.
+- I suoni sintetizzati e le manopole dei kit sono progettati con regole di sintesi, **senza ascolto**: vanno giudicati a orecchio dall'utente.
+- Con tutte le manopole al massimo (riverbero, eco e intonazione insieme su ogni traccia) il picco può toccare il massimo: il limiter non ferma del tutto i colpi più rapidi.
+- Nei test Playwright il selettore di file di Chrome e il pannello Condividi sono finestre del sistema: i test li spengono e usano il download normale. Ogni test apre l'app con `apri(page)`, che aspetta `.app`: l'app si disegna solo dopo aver letto il lavoro in corso.
+- **VoiceOver e manopole**: la manopola è un `role="slider"` (frecce col passo dei −/+, Canc = valore di partenza). Lo scorrimento su/giù di VoiceOver non è provato su un iPhone vero; in alternativa c'è il cursore della scheda Suono.
+- "Salva e scarica il file": su iPhone Condividi si apre dopo il salvataggio nell'app; se iOS lo blocca, il beat è comunque salvato e si scarica da I miei beat.
+- Durante l'export il Play non parte, e l'export non parte mentre il Play si sta avviando (Tone usa un solo contesto audio alla volta).
 - Schermi larghi 320-360 px (iPhone SE prima serie, alcuni Android): gli step scendono a 38-43 px, sotto i 44.
-- Il volume nel mixer non ha −/+: su iPhone si regola solo trascinando.
+- Il volume nel mixer non ha −/+: per la precisione c'è la manopola Volume nella scheda Suono, con i suoi −/+.
 - Stop non è istantaneo: i colpi già programmati (circa 0,1 s) e le code lunghe della kick 808 finiscono di suonare.
 - Contrasto: lo step spento ha un contorno `--step-bordo` (3:1 sullo sfondo); le scritte rosse usano `--peperoncino-testo`, non `--peperoncino`.
 - **WebKit di Playwright su Windows non ha l'audio web** (`AudioContext` assente). Per questo esiste il profilo `iphone-chrome`, e i test audio vengono saltati su `iphone-safari`.
@@ -93,9 +116,10 @@ docs/        prompt originale, piano e documentazione
 ## Stato delle fasi
 - [x] **Fase 0**: progetto base, pagina "Hello beat" con il tamburello, PWA, test, pubblicata su https://enea-tech.github.io/radici/ *(da provare dall'utente su iPhone, anche in modalità silenziosa)*
 - [x] **Fase 1**: drum machine a 16 step, 8 tracce, 6 groove pronti, mute/solo, forza e raffiche *(da provare dall'utente su iPhone: suono, pressione lunga, silenzioso)*
-- [ ] Fase 2: basso, accordi e melodia
-- [ ] Fase 3: mix, effetti, salvataggio, export WAV
-- [ ] Fase 4: canzone e sampler
-- [ ] Fase 5: modalità Impara
-- [ ] Fase 6: collegamento con Claude
-- [ ] Fase 7 (solo se richiesta): connettore MCP
+- [x] **Fase 2**: salvataggio con nome (IndexedDB e file), lavoro in corso salvato da solo, export WAV, scheda Suono con manopole, 6 kit, 8 campioni 808 nuovi e il tamburello *(da provare dall'utente su iPhone: salva e riapri, export su WhatsApp, manopole)*
+- [ ] Fase 3: basso, accordi e melodia (piano roll con blocco della scala, accordi pronti, skank e bubble)
+- [ ] Fase 4: mixer ed effetti dub (EQ, filtro a mano, delay dal vivo, molla, sirena, master con compressore e VU)
+- [ ] Fase 5: canzone (pattern e arrangiamento), sampler, Annulla/Ripeti
+- [ ] Fase 6: modalità Impara e **Guida**: il tutorial chiesto dall'utente (uso dell'app, strumenti, sonorità dei generi)
+- [ ] Fase 7: collegamento con Claude
+- [ ] Fase 8 (solo se richiesta): connettore MCP

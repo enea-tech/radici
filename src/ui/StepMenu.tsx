@@ -11,19 +11,26 @@ export interface MenuTarget {
 const FORZE: Velocity[] = [3, 2, 1]
 const RAFFICHE: Roll[] = [1, 2, 3, 4]
 
-export function StepMenu({ target, onClose }: { target: MenuTarget | null; onClose: () => void }) {
+interface Props {
+  target: MenuTarget | null
+  onClose: () => void
+  /** apre la scheda Suono della traccia */
+  onSound: (id: TrackId) => void
+}
+
+export function StepMenu({ target, onClose, onSound }: Props) {
   return (
     <Sheet
       open={target !== null}
       title={target ? `${TRACK_NAMES[target.id]}, step ${target.step + 1}` : ''}
       onClose={onClose}
     >
-      {target && <Scelte {...target} onClose={onClose} />}
+      {target && <Scelte {...target} onClose={onClose} onSound={onSound} />}
     </Sheet>
   )
 }
 
-function Scelte({ id, step, onClose }: MenuTarget & { onClose: () => void }) {
+function Scelte({ id, step, onClose, onSound }: MenuTarget & Omit<Props, 'target'>) {
   const velocity = useBeat((s) => getTrack(s.project, id).steps[step])
   const roll = useBeat((s) => getTrack(s.project, id).rolls[step])
   const edit = useBeat((s) => s.edit)
@@ -62,6 +69,10 @@ function Scelte({ id, step, onClose }: MenuTarget & { onClose: () => void }) {
           ))}
         </div>
       </fieldset>
+
+      <button type="button" className="tasto-testo tasto-largo" onClick={() => onSound(id)}>
+        Suono di {TRACK_NAMES[id]}…
+      </button>
 
       <div className="foglio__azioni">
         <button

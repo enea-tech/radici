@@ -1,34 +1,138 @@
-// Lo stato dell'app in un posto solo: il beat e cosa sta facendo l'audio.
+// Lo stato dell'app in un posto solo: il beat, il salvataggio e cosa sta facendo l'audio.
 import { create } from 'zustand'
-import { applyGroove, createProject, type Project } from '../core/project'
+import { applyGroove, createProject, setName, type Project } from '../core/project'
 import { GROOVES, START_GROOVE_ID } from '../data/grooves'
+import { askPersistence, deleteBeat, getBeat, loadWork, newId, putBeat, saveWork, type SavedBeat } from '../storage/db'
 
 export type AudioStatus = 'spento' | 'carica' | 'suona' | 'errore' | 'nonSupportato'
 
 interface BeatState {
   project: Project
+  /** il groove da cui è partito il beat; '' se nessuno */
   grooveId: string
-  /** il beat è stato cambiato a mano dopo l'ultimo groove */
-  edited: boolean
+  /** il beat corrispondente in "I miei beat"; null se non è mai stato salvato */
+  savedId: string | null
+  /** ci sono modifiche non salvate che andrebbero perse */
+  dirty: boolean
   audio: AudioStatus
   /** step che si sente adesso, -1 da fermo */
   playhead: number
   /** ogni modifica passa da una funzione di src/core */
   edit: (change: (p: Project) => Project) => void
   chooseGroove: (id: string) => void
+  newBeat: () => void
+  /** salva sopra il beat già salvato (se non lo è, serve saveAs) */
+  save: () => Promise<void>
+  saveAs: (name: string) => Promise<void>
+  openBeat: (beat: SavedBeat) => void
+  /** un progetto arrivato da un file: non è ancora tra i beat salvati */
+  openProject: (project: Project) => void
+  renameBeat: (id: string, name: string) => Promise<void>
+  duplicateBeat: (id: string) => Promise<void>
+  removeBeat: (id: string) => Promise<void>
 }
 
 const startGroove = GROOVES.find((g) => g.id === START_GROOVE_ID) ?? GROOVES[0]
 
-export const useBeat = create<BeatState>()((set) => ({
+export const useBeat = create<BeatState>()((set, get) => ({
   project: applyGroove(createProject(), startGroove),
   grooveId: startGroove.id,
-  edited: false,
+  savedId: null,
+  dirty: false,
   audio: 'spento',
   playhead: -1,
-  edit: (change) => set((s) => ({ project: change(s.project), edited: true })),
+  edit: (change) => set((s) => ({ project: change(s.project), dirty: true })),
   chooseGroove: (id) => {
     const groove = GROOVES.find((g) => g.id === id)
-    if (groove) set((s) => ({ project: applyGroove(s.project, groove), grooveId: id, edited: false }))
+    // su un beat mai salvato un groove non è lavoro da perdere; su un beat salvato è una modifica
+    if (groove) set((s) => ({ project: applyGroove(s.project, groove), grooveId: id, dirty: s.savedId !== null }))
+  },
+  newBeat: () => set({ project: createProject(), grooveId: '', savedId: null, dirty: false }),
+  save: async () => {
+    const { project, savedId } = get()
+    if (!savedId) throw new Error('Il beat non ha ancora un nome')
+    await putBeat({ id: savedId, project, updatedAt: Date.now() })
+    // se nel frattempo è cambiato qualcosa, quelle modifiche restano da salvare
+    set((s) => ({ dirty: s.project !== project }))
+    askPersistence()
+  },
+  saveAs: async (name) => {
+    const before = get().project
+    const project = setName(before, name)
+    const id = newId()
+    await putBeat({ id, project, updatedAt: Date.now() })
+    set((s) =>
+      s.project === before
+        ? { project, savedId: id, dirty: false }
+        : { project: setName(s.project, name), savedId: id, dirty: true },
+    )
+    askPersistence()
+  },
+  openBeat: (beat) => set({ project: beat.project, grooveId: '', savedId: beat.id, dirty: false }),
+  openProject: (project) => set({ project, grooveId: '', savedId: null, dirty: true }),
+  renameBeat: async (id, name) => {
+    const beat = await getBeat(id)
+    if (!beat) return
+    await putBeat({ ...beat, project: setName(beat.project, name) })
+    if (get().savedId === id) set((s) => ({ project: setName(s.project, name) }))
+  },
+  duplicateBeat: async (id) => {
+    const beat = await getBeat(id)
+    if (!beat) return
+    await putBeat({ id: newId(), project: setName(beat.project, `${beat.project.name} (copia)`), updatedAt: Date.now() })
+  },
+  removeBeat: async (id) => {
+    await deleteBeat(id)
+    // il beat aperto resta sullo schermo, ma non è più salvato da nessuna parte
+    if (get().savedId === id) set({ savedId: null, dirty: true })
   },
 }))
+
+const withTimeout = <T>(promise: Promise<T>, ms: number) =>
+  Promise.race([
+    promise,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Il magazzino del browser non risponde')), ms)),
+  ])
+
+function startAutosave() {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const write = () => {
+    clearTimeout(timer)
+    timer = undefined
+    const { project, savedId, dirty, grooveId } = useBeat.getState()
+    saveWork({ project, savedId, dirty, grooveId }).catch((error) => console.warn('Lavoro in corso non salvato:', error))
+  }
+  useBeat.subscribe((s, prev) => {
+    if (s.project === prev.project && s.savedId === prev.savedId && s.dirty === prev.dirty && s.grooveId === prev.grooveId) return
+    clearTimeout(timer)
+    timer = setTimeout(write, 400)
+  })
+  // iOS può chiudere un'app in secondo piano senza avvisare: quando la pagina si nasconde si scrive subito
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && timer) write()
+  })
+}
+
+/**
+ * All'avvio riprende il lavoro lasciato a metà, poi lo salva da solo a ogni modifica.
+ * Non fallisce mai: senza magazzino (o se non risponde) si parte dal groove di base.
+ */
+export async function restoreWork(): Promise<void> {
+  const loading = loadWork()
+  try {
+    // alcuni iPhone a volte non rispondono al primo avvio: dopo 1,5 s si parte lo stesso
+    const work = await withTimeout(loading, 1500)
+    if (work) useBeat.setState(work)
+    startAutosave()
+  } catch (error) {
+    console.warn('Lavoro in corso non ripreso subito:', error)
+    // il salvataggio automatico parte solo quando il magazzino ha risposto, se no scriverebbe sopra il lavoro non ancora letto
+    const start = useBeat.getState().project
+    loading
+      .then((work) => {
+        if (work && useBeat.getState().project === start) useBeat.setState(work) // arrivato tardi, ma nessuno ha toccato niente
+      })
+      .catch(() => undefined)
+      .finally(startAutosave)
+  }
+}

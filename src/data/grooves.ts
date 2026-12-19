@@ -1,4 +1,5 @@
 import type { Groove } from '../core/project'
+import { findKit } from './kits'
 
 // Ritmi scritti da zero seguendo le regole di ogni genere, senza copiare brani.
 // Ogni riga è una battuta da 16 step: i tempi cadono sugli step 1, 5, 9 e 13.
@@ -11,6 +12,7 @@ export const GROOVES: Groove[] = [
     bpm: 75,
     swing: 30,
     description: 'Il primo tempo resta vuoto: kick e rimshot cadono insieme sul terzo, ed è lì che il reggae dondola.',
+    kit: findKit('roots'),
     steps: {
       kick: '........3.......',
       rimshot: '........3.......',
@@ -26,6 +28,7 @@ export const GROOVES: Groove[] = [
     bpm: 80,
     swing: 20,
     description: 'Il kick batte tutti e quattro i tempi, come una marcia; il rimshot sul terzo e l\'hi-hat in levare, cioè tra un tempo e l\'altro.',
+    kit: findKit('roots'),
     steps: {
       kick: '3...3...3...3...',
       rimshot: '........3.......',
@@ -40,6 +43,7 @@ export const GROOVES: Groove[] = [
     bpm: 96,
     swing: 0,
     description: 'Il kick segue il passo 3+3+2 (tre step, tre step, due step) e il clap secco cade sul secondo e sul quarto tempo.',
+    kit: findKit('dancehall'),
     steps: {
       kick: '3..2..2.3..2..2.',
       clap: '....3.......3...',
@@ -54,7 +58,7 @@ export const GROOVES: Groove[] = [
     bpm: 95,
     swing: 0,
     description: 'Il ritmo del reggaeton: kick su ogni tempo e la snare che risponde subito dopo, "bum-ch-bum-chick".',
-    sounds: { perc: 'bongo' },
+    kit: findKit('dembow'),
     steps: {
       kick: '3...3...3...3...',
       snare: '...3..3....3..3.',
@@ -69,7 +73,7 @@ export const GROOVES: Groove[] = [
     bpm: 90,
     swing: 50,
     description: 'Kick e snare ben piantati, la snare sul secondo e sul quarto tempo; lo swing fa ciondolare la testa.',
-    sounds: { kick: '808-kick-corta', snare: '808-snare-piena' },
+    kit: findKit('boom-bap'),
     steps: {
       kick: '3......2..3.....',
       snare: '....3.......3...',
@@ -84,7 +88,7 @@ export const GROOVES: Groove[] = [
     bpm: 140,
     swing: 0,
     description: 'La snare arriva solo sul terzo tempo, così il beat sembra andare a metà velocità; l\'hi-hat corre e fa le raffiche.',
-    sounds: { kick: '808-kick-lunga' },
+    kit: findKit('trap'),
     steps: {
       kick: '3.....3...3....2',
       snare: '........3.......',

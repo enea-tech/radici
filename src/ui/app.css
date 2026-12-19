@@ -56,7 +56,24 @@
   font-weight: 700;
 }
 
-.tasto-testo:disabled {
+.tasto-largo {
+  width: 100%;
+}
+
+/* elimina: rosso chiaro, che col testo scuro si legge anche piccolo */
+.tasto-testo--rischio {
+  color: var(--peperoncino-testo);
+}
+
+.tasto-testo--rischio-pieno {
+  border-color: transparent;
+  background: var(--peperoncino-testo);
+  color: var(--mare-notte);
+  font-weight: 700;
+}
+
+.tasto-testo:disabled,
+.tasto-testo[aria-disabled='true'] {
   opacity: 0.4;
   cursor: default;
 }
@@ -160,15 +177,6 @@ select {
   grid-area: testa;
   display: grid;
   gap: 6px;
-}
-
-.trasporto__nome {
-  margin: 0;
-  font-family: var(--font-insegna);
-  font-weight: 400;
-  font-size: 1.75rem;
-  line-height: 1;
-  color: var(--luminaria);
 }
 
 .tempo {
@@ -454,10 +462,6 @@ select {
     column-gap: 24px;
   }
 
-  .trasporto__nome {
-    font-size: 2.25rem;
-  }
-
   .tempo {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 24px;
@@ -494,8 +498,42 @@ select {
   gap: 6px;
 }
 
-.mixer__suono--fisso {
-  padding-left: 13px;
+.mixer__suono {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  min-width: 0;
+  min-height: var(--tocco-minimo);
+  padding: 2px 10px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio);
+  background: var(--fondale-alto);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.mixer__traccia {
+  font-size: 0.75rem;
+  line-height: 1.2;
+  color: var(--pietra); /* il grigio tenue sul fondale chiaro del tasto resta sotto 4,5:1 */
+}
+
+.mixer__campione {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kit {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
 }
 
 /* sotto i 1340 px si vede la griglia oppure il mixer; sopra, tutti e due */
@@ -623,4 +661,412 @@ select {
 
 .crediti a {
   color: var(--luminaria);
+}
+
+/* ---------- barra in alto: marchio, beat aperto, Salva, File ---------- */
+.file-barra {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 4px;
+}
+
+.file-barra__marchio {
+  margin: 0 4px 0 0;
+  font-family: var(--font-insegna);
+  font-weight: 400;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--luminaria);
+}
+
+.file-barra__nome {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  justify-self: start;
+  width: 100%;
+  max-width: 26rem;
+  min-width: 0;
+  min-height: var(--tocco-minimo);
+  padding: 2px 10px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.file-barra__titolo {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.file-barra__stato {
+  font-size: 0.75rem;
+  line-height: 1.2;
+  color: var(--pietra-tenue);
+}
+
+.file-barra__stato[data-modificato] {
+  color: var(--luminaria);
+}
+
+@media (min-width: 1000px) {
+  .file-barra__marchio {
+    font-size: 2rem;
+  }
+}
+
+/* il messaggio "Salvato": compare in basso e se ne va da solo */
+.avviso {
+  position: fixed;
+  z-index: 10;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: min(100% - 32px, 28rem);
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: var(--raggio);
+  background: var(--pietra);
+  color: var(--mare-notte);
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+}
+
+.avviso[data-errore] {
+  border-left: 6px solid var(--peperoncino);
+}
+
+.avviso:empty {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .avviso:not(:empty) {
+    animation: avviso-sale 180ms ease-out;
+  }
+}
+
+@keyframes avviso-sale {
+  from {
+    opacity: 0;
+    translate: -50% 12px;
+  }
+}
+
+/* ---------- finestre: menu File, moduli, I miei beat ---------- */
+.foglio__azioni {
+  flex-wrap: wrap;
+}
+
+.foglio .segmenti {
+  background: var(--mare-notte);
+}
+
+.foglio .segmenti button {
+  flex: 1;
+}
+
+.menu {
+  display: grid;
+  gap: 6px;
+}
+
+.menu .tasto-testo {
+  min-height: 48px;
+  background: var(--fondale-alto);
+  text-align: left;
+}
+
+.modulo {
+  display: grid;
+  gap: 14px;
+}
+
+.modulo__campo {
+  display: grid;
+  gap: 6px;
+}
+
+input[type='text'] {
+  width: 100%;
+  min-height: var(--tocco-minimo);
+  padding: 0 12px;
+  border: 1px solid var(--step-bordo);
+  border-radius: var(--raggio);
+  background: var(--mare-notte);
+  color: inherit;
+  font: inherit;
+  font-size: 1rem; /* sotto i 16 px Safari su iPhone fa lo zoom */
+}
+
+.aiuto--avviso {
+  color: var(--peperoncino-testo);
+}
+
+.beat-lista {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.beat {
+  display: grid;
+  gap: 8px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--mare-notte);
+}
+
+.beat[data-aperto] {
+  box-shadow: inset 3px 0 0 var(--luminaria);
+}
+
+.beat__riga {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--tocco-minimo);
+  align-items: center;
+  gap: 4px;
+}
+
+.beat__apri {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  min-height: 52px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--raggio);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.beat__nome {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.beat__info {
+  font-size: 0.8125rem;
+  color: var(--pietra-tenue);
+}
+
+.beat__altro {
+  background: transparent;
+}
+
+.beat__azioni {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 4px 4px;
+}
+
+@media (min-width: 420px) {
+  .beat__azioni {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.beat .tasto-testo {
+  padding: 0 8px;
+}
+
+.beat .modulo,
+.beat__conferma {
+  padding: 0 6px 6px;
+}
+
+.beat__conferma p {
+  margin: 0 0 10px;
+}
+
+/* ---------- scheda Suono: manopole ---------- */
+.scheda__suono {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.scheda__campo {
+  display: grid;
+  gap: 4px;
+}
+
+.scheda__avanzate {
+  display: grid;
+  gap: 14px;
+}
+
+.manopole {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 4px;
+}
+
+.manopola {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 1px;
+  padding: 6px 2px 8px;
+  border-radius: 14px;
+  cursor: ns-resize;
+  /* il dito che gira la manopola non deve far scorrere la finestra */
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.manopola[data-scelta] {
+  background: var(--mare-notte);
+}
+
+.manopola:focus-visible {
+  outline-offset: 0;
+}
+
+.manopola__disegno {
+  width: 56px;
+  height: 56px;
+  overflow: visible;
+}
+
+.manopola__pista,
+.manopola__pieno {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.manopola__pista {
+  stroke: var(--step-bordo);
+}
+
+.manopola__pieno {
+  stroke: var(--luminaria);
+}
+
+.manopola__pomello {
+  fill: var(--fondale-alto);
+  stroke: var(--mare-notte);
+  stroke-width: 2;
+}
+
+.manopola__tacca {
+  stroke: var(--pietra);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.manopola__nome {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.manopola[data-scelta] .manopola__nome {
+  color: var(--luminaria);
+}
+
+.manopola__valore {
+  font-size: 0.75rem;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--pietra-tenue);
+  font-variant-numeric: tabular-nums;
+}
+
+.dettaglio {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--mare-notte);
+}
+
+.dettaglio__testa {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+}
+
+.dettaglio__testa span {
+  font-weight: 700;
+  color: var(--luminaria);
+  font-variant-numeric: tabular-nums;
+}
+
+.tasto-avanzate {
+  justify-self: start;
+}
+
+.tasto-avanzate::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 0 3px 10px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  rotate: 45deg;
+}
+
+.tasto-avanzate[aria-expanded='true']::after {
+  margin-bottom: -1px;
+  rotate: 225deg;
+}
+
+/* ---------- nome della traccia: tasto per la scheda Suono, solo sugli schermi larghi ---------- */
+.riga__nome--tasto {
+  display: none;
+}
+
+@media (min-width: 1000px) {
+  .riga > span.riga__nome {
+    display: none;
+  }
+
+  .riga__nome--tasto {
+    display: block;
+    min-height: var(--tocco-minimo);
+    border: 0;
+    border-radius: var(--raggio);
+    background: transparent;
+    color: var(--pietra-tenue);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .riga__nome--tasto:hover {
+    background: var(--fondale);
+    color: var(--pietra);
+  }
+}
+
+/* il pannello delle azioni chiuso non deve lasciare uno spazio vuoto nella riga */
+.beat__pannello:empty {
+  display: none;
 }

@@ -35,6 +35,11 @@ export function stepLength(step: number, stepSeconds: number, swing: number): nu
   return step % 2 ? stepSeconds - ritardo : stepSeconds + ritardo
 }
 
+/** Quando parte lo step n (contato dall'inizio del beat), con lo stesso swing di Tone: serve all'export */
+export function stepStart(n: number, stepSeconds: number, swing: number): number {
+  return n * stepSeconds + (n % 2 ? (2 / 3) * stepSeconds * (swing / 100) : 0)
+}
+
 /** Quando cade ogni colpo della raffica, in secondi dall'inizio dello step */
 export function rollOffsets(roll: Roll, stepSeconds: number): number[] {
   return Array.from({ length: roll }, (_, i) => (i * stepSeconds) / roll)

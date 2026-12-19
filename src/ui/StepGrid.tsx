@@ -15,6 +15,8 @@ interface Props {
   onMenu: OpenMenu
   /** se c'è, un tocco semplice fa questo invece di accendere o spegnere */
   onTap?: OpenMenu
+  /** apre la scheda Suono (dal nome della traccia, sugli schermi larghi) */
+  onSound: (id: TrackId) => void
 }
 
 interface RowProps {
@@ -23,29 +25,36 @@ interface RowProps {
   onTap?: OpenMenu
 }
 
-export function StepGrid({ page, onMenu, onTap }: Props) {
+export function StepGrid({ page, onMenu, onTap, onSound }: Props) {
   return (
     <div className="griglia" data-pagina={page} role="group" aria-label="Griglia degli step">
       {TRACK_IDS.map((id) => (
-        <TrackRow key={id} id={id} onMenu={onMenu} onTap={onTap} />
+        <TrackRow key={id} id={id} onMenu={onMenu} onTap={onTap} onSound={onSound} />
       ))}
     </div>
   )
 }
 
-const TrackRow = memo(function TrackRow({ id, onMenu, onTap }: RowProps) {
+const TrackRow = memo(function TrackRow({ id, onMenu, onTap, onSound }: RowProps & Pick<Props, 'onSound'>) {
   const stato = useBeat((s) => {
     const t = getTrack(s.project, id)
     if (t.mute) return 'muto'
     if (!isAudible(s.project, t)) return 'zitto' // spenta dal solo di un'altra traccia
     return t.solo ? 'solo' : 'normale'
   })
+  const nome = (
+    <>
+      {TRACK_NAMES[id]}
+      {stato !== 'normale' && <em> {stato === 'zitto' ? 'non si sente' : stato}</em>}
+    </>
+  )
   return (
     <div className="riga" data-stato={stato}>
-      <span className="riga__nome">
-        {TRACK_NAMES[id]}
-        {stato !== 'normale' && <em> {stato === 'zitto' ? 'non si sente' : stato}</em>}
-      </span>
+      {/* sul telefono il nome è una scritta sopra la riga; sul computer è un tasto che apre la scheda Suono */}
+      <span className="riga__nome">{nome}</span>
+      <button type="button" className="riga__nome riga__nome--tasto" title={`Apri la scheda Suono di ${TRACK_NAMES[id]}`} onClick={() => onSound(id)}>
+        {nome}
+      </button>
       <div className="riga__step">
         {STEPS.map((i) => (
           <StepButton key={i} id={id} step={i} onMenu={onMenu} onTap={onTap} />

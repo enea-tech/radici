@@ -9,7 +9,8 @@ export function Credits() {
         <a href="https://github.com/smpldsnds/drum-machines" target="_blank" rel="noreferrer">
           smpldsnds/drum-machines
         </a>
-        . Bongo e darbuka sono suoni generati dall'app.
+
+        . Bongo, darbuka e tamburello sono suoni generati dall'app.
       </p>
       <h3>Ritmi</h3>
       <p>I groove pronti sono scritti per Radici seguendo le regole di ogni genere, senza copiare canzoni.</p>

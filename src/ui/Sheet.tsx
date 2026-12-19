@@ -27,7 +27,10 @@ export function Sheet({ open, title, onClose, children }: Props) {
       ref={ref}
       className="foglio"
       aria-labelledby={titleId}
-      onClose={onClose}
+      // l'evento "close" arriva un attimo dopo: se la finestra l'ha già chiusa l'app (per aprirne un'altra), non va ripetuto
+      onClose={() => {
+        if (open) onClose()
+      }}
       onPointerDown={(e) => {
         downOutside.current = e.target === e.currentTarget
       }}

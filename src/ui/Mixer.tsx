@@ -1,46 +1,75 @@
-import { getTrack, setTrackSound, setTrackVolume, toggleMute, toggleSolo, TRACK_IDS, type TrackId } from '../core/project'
-import { soundsFor, TRACK_NAMES } from '../data/sounds'
+import {
+  applyKit,
+  getTrack,
+  isKitCustomized,
+  setTrackVolume,
+  toggleMute,
+  toggleSolo,
+  TRACK_IDS,
+  type TrackId,
+} from '../core/project'
+import { findKit, KITS } from '../data/kits'
+import { soundLabel, TRACK_NAMES } from '../data/sounds'
 import { useBeat } from '../state/useBeat'
 import { Slider } from './Slider'
 
-export function Mixer() {
+export type OpenSound = (id: TrackId) => void
+
+export function Mixer({ onSound }: { onSound: OpenSound }) {
   return (
     <section className="mixer" aria-labelledby="mixer-titolo">
       <h2 id="mixer-titolo" className="pannello__titolo">
         Mixer
       </h2>
-      <p className="aiuto">M spegne la traccia (muto). S fa sentire solo quella traccia. Il cursore è il volume.</p>
+      <KitField />
+      <p className="aiuto">
+        Tocca il nome di una traccia per cambiarne il suono con le manopole. M spegne la traccia, S fa sentire solo lei.
+      </p>
       {TRACK_IDS.map((id) => (
-        <MixerRow key={id} id={id} />
+        <MixerRow key={id} id={id} onSound={onSound} />
       ))}
     </section>
   )
 }
 
-function MixerRow({ id }: { id: TrackId }) {
+function KitField() {
+  const kitId = useBeat((s) => s.project.kit)
+  const edit = useBeat((s) => s.edit)
+
+  function onKit(id: string) {
+    const { project } = useBeat.getState()
+    // un kit nuovo sostituisce suoni e manopole: se li hai cambiati a mano, prima si chiede
+    const conferma = 'Il kit nuovo sostituisce i suoni e le manopole che hai cambiato. Vuoi continuare?'
+    if (isKitCustomized(project, findKit(project.kit)) && !window.confirm(conferma)) return
+    edit((p) => applyKit(p, findKit(id)))
+  }
+
+  return (
+    <label className="kit">
+      <span className="campo__nome">Kit</span>
+      <select value={kitId} onChange={(e) => onKit(e.target.value)}>
+        {KITS.map((k) => (
+          <option key={k.id} value={k.id}>
+            {k.name} ({k.style})
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+function MixerRow({ id, onSound }: { id: TrackId; onSound: OpenSound }) {
   const track = useBeat((s) => getTrack(s.project, id))
   const edit = useBeat((s) => s.edit)
   const nome = TRACK_NAMES[id]
-  const suoni = soundsFor(id)
+  const suono = soundLabel(track.sound)
 
   return (
     <div className="mixer__riga">
-      {suoni.length > 1 ? (
-        <select
-          className="mixer__suono"
-          aria-label={`Suono della traccia ${nome}`}
-          value={track.sound}
-          onChange={(e) => edit((p) => setTrackSound(p, id, e.target.value))}
-        >
-          {suoni.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <span className="mixer__suono mixer__suono--fisso">{nome}</span>
-      )}
+      <button type="button" className="mixer__suono" aria-label={`Suono di ${nome}: ${suono}`} onClick={() => onSound(id)}>
+        <span className="mixer__traccia">{nome}</span>
+        <span className="mixer__campione">{suono}</span>
+      </button>
       <Slider
         label={`Volume di ${nome}`}
         value={track.volume}

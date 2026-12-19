@@ -18,5 +18,13 @@ File e manopole della 808 (posizioni 00, 25, 50, 75, 10 = massimo):
   oh75    hi-hat aperto lungo (decay 7.5)
   ma      maracas (shaker)
   mc50    conga media      (tuning 5.0)
+  hc50    conga alta       (tuning 5.0)
+  lc50    conga bassa      (tuning 5.0)
+  lt50    tom basso        (tuning 5.0)
+  mt50    tom medio        (tuning 5.0)
+  ht50    tom alto         (tuning 5.0)
+  cl      claves
+  cb      cowbell (campanaccio)
+  cy5025  piatto           (tone 5.0, decay 2.5)
 
 I file non sono stati modificati.

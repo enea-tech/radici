@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { applyGroove, BPM_MAX, BPM_MIN, createProject, DEFAULT_SOUNDS, TRACK_IDS, type TrackId } from '../core/project'
+import { applyGroove, BPM_MAX, BPM_MIN, createProject, DEFAULT_KIT_ID, DEFAULT_SOUNDS, SETTING_LIMITS, TRACK_IDS, type NumericSetting } from '../core/project'
 import { GROOVES, START_GROOVE_ID } from './grooves'
-import { SOUNDS, soundsFor, TRACK_NAMES } from './sounds'
+import { findKit, KITS } from './kits'
+import { SOUND_FAMILIES, SOUND_IDS, SOUNDS, soundsIn, TRACK_NAMES } from './sounds'
 
 // Solo i nomi dei file presenti in public/samples/tr808 (non li carica)
 const samples = Object.keys(import.meta.glob('../../public/samples/tr808/*.m4a')).map((p) => p.split('/').pop())
@@ -12,18 +13,38 @@ describe('suoni', () => {
       expect(Boolean(s.file) !== Boolean(s.synth), s.id).toBe(true)
       if (s.file) expect(samples, s.id).toContain(s.file)
     }
+    // e nessun file nella cartella resta inutilizzato
+    for (const f of samples) expect(SOUNDS.map((s) => s.file)).toContain(f)
   })
 
-  it('id unici, ogni traccia ha almeno un suono e un nome', () => {
-    expect(new Set(SOUNDS.map((s) => s.id)).size).toBe(SOUNDS.length)
+  it('id unici, ogni famiglia ha suoni, ogni traccia ha un nome e un suono di base che esiste', () => {
+    expect(SOUND_IDS.size).toBe(SOUNDS.length)
+    for (const f of SOUND_FAMILIES) expect(soundsIn(f.id).length, f.id).toBeGreaterThan(0)
     for (const id of TRACK_IDS) {
-      expect(soundsFor(id).length, id).toBeGreaterThan(0)
       expect(TRACK_NAMES[id]).toBeTruthy()
+      expect(SOUND_IDS.has(DEFAULT_SOUNDS[id]), id).toBe(true)
     }
   })
+})
 
-  it('il suono di base di ogni traccia appartiene a quella traccia', () => {
-    for (const id of TRACK_IDS) expect(soundsFor(id).map((s) => s.id)).toContain(DEFAULT_SOUNDS[id])
+describe('kit', () => {
+  it('ci sono i kit di base e dei generi, con id unici', () => {
+    const ids = KITS.map((k) => k.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const id of [DEFAULT_KIT_ID, 'roots', 'dancehall', 'dembow', 'boom-bap', 'trap', 'mediterraneo']) expect(ids).toContain(id)
+    expect(findKit('inesistente').id).toBe(DEFAULT_KIT_ID)
+  })
+
+  it.each(KITS)('$name: suoni esistenti e manopole nei limiti', (k) => {
+    for (const id of TRACK_IDS) expect(SOUND_IDS.has(k.sounds[id]), `${k.id} ${id}`).toBe(true)
+    for (const settings of Object.values(k.settings ?? {})) {
+      for (const [key, v] of Object.entries(settings)) {
+        const limit = SETTING_LIMITS[key as NumericSetting]
+        if (!limit) continue
+        expect(v as number).toBeGreaterThanOrEqual(limit.min)
+        expect(v as number).toBeLessThanOrEqual(limit.max)
+      }
+    }
   })
 })
 
@@ -35,17 +56,16 @@ describe('groove pronti', () => {
     expect(ids).toContain(START_GROOVE_ID)
   })
 
-  it.each(GROOVES)('$name: griglie valide, BPM e swing nel range, suoni giusti', (g) => {
+  it.each(GROOVES)('$name: griglie valide, BPM e swing nel range, kit esistente', (g) => {
     expect(g.bpm).toBeGreaterThanOrEqual(BPM_MIN)
     expect(g.bpm).toBeLessThanOrEqual(BPM_MAX)
     expect(g.swing).toBeGreaterThanOrEqual(0)
     expect(g.swing).toBeLessThanOrEqual(100)
     expect(g.description.length).toBeGreaterThan(20)
-    for (const [track, sound] of Object.entries(g.sounds ?? {})) {
-      expect(soundsFor(track as TrackId).map((s) => s.id)).toContain(sound)
-    }
+    expect(KITS).toContain(g.kit)
     const p = applyGroove(createProject(), g)
     expect(p.bpm).toBe(g.bpm)
+    expect(p.kit).toBe(g.kit.id)
     expect(p.drums.tracks.some((t) => t.steps.some((v) => v > 0))).toBe(true)
   })
 

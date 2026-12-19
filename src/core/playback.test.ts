@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isAudible, rollOffsets, stepLength, whoPlays } from './playback'
+import { isAudible, rollOffsets, stepLength, stepStart, whoPlays } from './playback'
 import { createProject, getTrack, setRoll, setVelocity, toggleMute, toggleSolo, toggleStep } from './project'
 
 const conKickESnare = () => toggleStep(toggleStep(createProject(), 'kick', 0), 'snare', 0)
@@ -75,5 +75,16 @@ describe('stepLength', () => {
     // boom bap: swing 50, raffica 3 su uno step dispari
     const ultimo = rollOffsets(3, stepLength(1, 0.3, 50)).at(-1)!
     expect(ultimo).toBeLessThan(stepLength(1, 0.3, 50) - 0.01)
+  })
+})
+
+describe('stepStart', () => {
+  it("ogni step parte dove finisce il precedente, con e senza swing (l'export torna col beat dal vivo)", () => {
+    for (const swing of [0, 30, 50, 100]) {
+      for (let n = 0; n < 32; n++) {
+        expect(stepStart(n + 1, 0.2, swing) - stepStart(n, 0.2, swing)).toBeCloseTo(stepLength(n, 0.2, swing))
+      }
+    }
+    expect(stepStart(16, 0.2, 50)).toBeCloseTo(3.2)
   })
 })
