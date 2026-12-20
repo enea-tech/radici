@@ -35,17 +35,21 @@ Web app installabile (PWA) per creare beat nello stile dell'utente: reggae e dan
 
 ### Struttura
 ```
-src/core/    logica pura: project.ts (schema v2, manopole, kit e funzioni che li modificano), projectFile.ts (controlla i file aperti, migra v1 → v2),
-             playback.ts (whoPlays, mute/solo, raffiche, stepStart), soundMath.ts (manopole → secondi, hertz, mandate), wav.ts (codifica WAV)
-src/audio/   engine.ts (avvio audio, iPhone), sampleBank.ts (campioni e suoni sintetizzati, decodificati una volta), drumKit.ts (catena per traccia,
-             riverbero ed eco, voci), beatPlayer.ts (scheduler, play/stop, Prova, blocco durante l'export), exportWav.ts (Tone.Offline)
+src/core/    logica pura: project.ts (schema v3, tracce, manopole, kit e funzioni che li modificano), projectFile.ts (controlla i file aperti, migra v1/v2 → v3),
+             music.ts (note ↔ MIDI, nomi Do Re Mi, scale, accordi della scala), parts.ts (note del basso, accordi, giro, tonalità, giri pronti, basso dagli accordi),
+             playback.ts (whoPlays, mute/solo, raffiche, stepStart, nota e accordo di ogni step), soundMath.ts (manopole → secondi, hertz, mandate), wav.ts
+src/audio/   engine.ts (avvio audio, iPhone), sampleBank.ts (campioni della batteria e degli strumenti, decodificati una volta), strip.ts (catena per traccia,
+             riverbero ed eco condivisi), drumKit.ts (voci della batteria), instruments.ts (basso e accordi: synth o Sampler), band.ts (tutto insieme:
+             batteria + basso + accordi, playStep), beatPlayer.ts (scheduler, play/stop, Prova, blocco durante l'export), exportWav.ts (Tone.Offline)
 src/storage/ db.ts (IndexedDB: beat salvati e lavoro in corso), files.ts (scarica, condividi, apri file)
 src/state/   useBeat.ts: store Zustand (progetto, groove, beat salvato, modifiche non salvate, audio, playhead) e salvataggio automatico.
              Ogni modifica passa da edit(fn) con una funzione di src/core
 src/ui/      componenti e stile (tokens.css = colori, app.css = layout, tamburello.css = tasto Play). FileBar (barra in alto e finestre
-             dei file), SoundSheet (scheda Suono), Manopola, Mixer, StepGrid, StepMenu, Sheet (finestra che sale dal basso)
-src/data/    sounds.ts (23 suoni divisi per famiglia, nomi delle tracce), kits.ts (6 kit per genere), grooves.ts (groove pronti come testo '3...2...')
-public/      icon.svg, campioni 808 in public/samples/tr808/ (con CREDITI.txt)
+             dei file), SoundSheet (scheda Suono), Manopola, Mixer, StepGrid, StepMenu, Sheet (finestra che sale dal basso),
+             PianoRoll (vista Basso), Accordi (vista Accordi), TonalitaField (tonalità, scala, giro)
+src/data/    sounds.ts (23 suoni di batteria, 6 strumenti, nomi delle tracce), kits.ts (6 kit per genere), grooves.ts (groove pronti come testo '3...2...'),
+             parts.ts (ritmi degli accordi, giri pronti in gradi '1 1 4 4', linee di basso come testo 'R--.R.5.')
+public/      icon.svg, campioni 808 in public/samples/tr808/, basso elettrico e chitarra in public/samples/strumenti/ (ognuno con CREDITI.txt)
 docs/        prompt originale, piano e documentazione
 ```
 
@@ -61,6 +65,10 @@ docs/        prompt originale, piano e documentazione
 - Caricamento: un'attesa (`onload`/`onerror`) per ogni campione. `Tone.loaded()` non va bene: aspetta solo il primo download e non vede gli altri che falliscono.
 - `play()` ha il blocco `starting`: due tocchi veloci su Play non devono creare due motori.
 - Forza → volume: piano 0.35, medio 0.65, forte 1. L'hi-hat chiuso taglia le voci dell'aperto che stanno suonando.
+- **Basso e accordi** (Fase 3A): `band.ts` mette insieme batteria, basso e accordi sulla stessa catena di `strip.ts` (stesse manopole, stesso mute/solo). Il contatore dello scheduler arriva a 64 step (4 battute): la batteria usa `step % 16`, basso e accordi `step % (battute × 16)`. Il `playhead` dello store è la posizione nel giro: chi disegna la batteria usa `playhead % 16`.
+- Strumenti (`instruments.ts`): basso reggae e 808 = `MonoSynth`; piano elettrico = `PolySynth(FMSynth)`; organo = `PolySynth(Synth)` a registri; basso elettrico e chitarra = `Sampler` con buffer già decodificati. I nodi creati dopo (cambio di suono, campioni arrivati tardi) ricevono il `context` del mixer, così non finiscono nel contesto dell'export.
+- **Glide**: il `portamento` del `MonoSynth` si imposta nota per nota subito prima di suonarla. Tone scivola solo se la nota prima sta ancora suonando: per questo le note col glide devono essere attaccate alla precedente.
+- I campioni degli strumenti si scaricano **solo quando scegli quel suono** (`loadInstrument`), poi il service worker li tiene (`runtimeCaching` CacheFirst in `vite.config.ts`; non sono nel precache). L'export li carica prima di partire.
 
 ## Comandi
 - `npm run dev`: app in sviluppo su http://localhost:5173/radici/
@@ -78,7 +86,7 @@ docs/        prompt originale, piano e documentazione
 - Griglia su iPhone in verticale: **due pagine da 8 step** (tasto 1-8 / 9-16, la pagina segue il suono). In orizzontale e sul computer, tutti e 16.
 - Batteria: campioni TR-808 di Michael Fischer (1994, "absolutely free") da `smpldsnds/drum-machines`, in formato `.m4a` (20 file). Bongo, darbuka e tamburello sintetizzati.
 - Trap rolls con la "raffica" per step (1-4 colpi), scelta tenendo premuto lo step insieme alla dinamica.
-- Su iPhone in verticale il nome della traccia sta **sopra** la riga: con 8 step da 44 px non c'è spazio a lato. Volume, suono, M e S stanno nella vista **Mixer** (tasto Griglia/Mixer); da 1340 px in su griglia e mixer sono affiancati.
+- Su iPhone in verticale il nome della traccia sta **sopra** la riga: con 8 step da 44 px non c'è spazio a lato. Volume, suono, M e S stanno nella vista **Mixer**; da 1340 px in su griglia e mixer sono affiancati.
 - La prima volta parte il groove **Boom bap** (90 BPM, il default della specifica). Dopo, all'avvio torna **l'ultimo lavoro in corso** (salvato da solo dopo 0,4 s e quando l'app va in secondo piano), anche se non era salvato con un nome.
 - Cambiare groove, aprire un altro beat o un file chiede conferma **solo se ci sono modifiche non salvate**.
 - Il tasto **Segui** fa andare la pagina dietro allo step che suona; scegliere una pagina a mano lo spegne. Col menu dello step aperto la pagina resta ferma.
@@ -89,6 +97,12 @@ docs/        prompt originale, piano e documentazione
 - Export solo **WAV** (16 bit stereo), 1/2/4/8 battute più 2 s di coda. In due passi (crea, poi salva/condividi) perché iPhone vuole un tocco fresco per aprire Condividi. Sul computer Chrome/Edge fanno scegliere cartella e nome.
 - **Scheda Suono** per ogni traccia (dal mixer, dal menu dello step, dal nome della traccia da 1000 px): qualsiasi suono su qualsiasi traccia, 7 manopole semplici (Volume, Intonazione, Lunghezza, Tono, Spinta, Riverbero, Eco) e **Avanzate** (Attacco, Rilascio, Risonanza, Pan, filtro passa-basso/alto, Al contrario). Prova, Ripristina (torna al kit), doppio tocco su una manopola = valore di partenza.
 - **Kit** per genere (Roots, Dancehall, Dembow, Boom bap, Trap 808, Mediterraneo): suoni e manopole di tutte le tracce. Ogni groove porta il suo kit; dal mixer si cambia solo il kit, e se hai cambiato i suoni a mano chiede conferma.
+- **Fase 3 divisa in due**: 3A (basso, accordi in levare, blocco scala, giri pronti, basso dagli accordi) e 3B (melodia con synth e fiati, tastiera da suonare e **registrare**, MIDI sul computer). La 3B parte dopo che l'utente ha provato la 3A sull'iPhone.
+- Note e accordi si mostrano in **Do Re Mi** ("Lam", "Re", "Si°"); nel file `.json` restano in inglese ("A2", "Am").
+- Viste **Batteria · Basso · Accordi · Mixer**. Tonalità (12 note) e scala (minore, maggiore, araba/hijaz) valgono per basso e accordi: cambiare la nota di casa sposta tutto, cambiare la scala porta le note "stonate" sulla più vicina.
+- **Giro** di 1, 2 o 4 battute per basso e accordi (la batteria resta 1 battuta e si ripete). Allungando si copia; accorciando chiede conferma solo se si perde qualcosa.
+- Basso: piano roll monofonico (una nota nuova accorcia la precedente), durata delle note nuove 1/2/4/8 step, pressione lunga o tasto **Scegli forza e glide** per il menu della nota. **Basso dagli accordi** con 6 linee (one drop, steppers, dancehall, reggaeton, trap 808 con glide, boom bap): chiede prima se il basso ha già note.
+- Accordi: 2 caselle per battuta, i 7 accordi della scala (toccandoli si sentono), 5 ritmi (skank, skank in levare, bubble, lungo, dembow) e 12 giri pronti filtrati per scala; un giro pronto chiede prima se ci sono accordi.
 
 ## Limiti e note utili
 - **iPhone e modalità silenziosa**: `navigator.audioSession.type = 'playback'` (Safari, iOS 17+), in `src/audio/iosSession.ts`. Nessun test automatico può simularlo: lo prova l'utente sul telefono.
@@ -102,6 +116,11 @@ docs/        prompt originale, piano e documentazione
 - Nei test Playwright il selettore di file di Chrome e il pannello Condividi sono finestre del sistema: i test li spengono e usano il download normale. Ogni test apre l'app con `apri(page)`, che aspetta `.app`: l'app si disegna solo dopo aver letto il lavoro in corso.
 - **VoiceOver e manopole**: la manopola è un `role="slider"` (frecce col passo dei −/+, Canc = valore di partenza). Lo scorrimento su/giù di VoiceOver non è provato su un iPhone vero; in alternativa c'è il cursore della scheda Suono.
 - "Salva e scarica il file": su iPhone Condividi si apre dopo il salvataggio nell'app; se iOS lo blocca, il beat è comunque salvato e si scarica da I miei beat.
+- **Basso elettrico e chitarra** funzionano offline solo dopo averli scelti una volta con internet (circa 3 MB in tutto).
+- Basso reggae, 808, piano elettrico, organo, ritmi degli accordi, giri pronti e linee di basso sono scritti con le regole dei generi, **senza ascolto**: li giudica l'utente.
+- **Web MIDI non esiste su iPhone** (nessun browser): in 3B la tastiera MIDI funzionerà solo sul computer con Chrome o Edge.
+- Piano roll su iPhone: la colonna dei nomi è stretta (1,5 rem) perché 8 caselle da 44 px stiano in 393 px; sotto i 393 px (iPhone SE, mini) le caselle scendono a circa 42 px.
+- Il lavoro in corso si scrive 0,4 s dopo l'ultima modifica (o quando l'app va in secondo piano): ricaricare la pagina prima di quel momento ritrova la versione precedente. I beat salvati con nome no, si scrivono subito.
 - Durante l'export il Play non parte, e l'export non parte mentre il Play si sta avviando (Tone usa un solo contesto audio alla volta).
 - Schermi larghi 320-360 px (iPhone SE prima serie, alcuni Android): gli step scendono a 38-43 px, sotto i 44.
 - Il volume nel mixer non ha −/+: per la precisione c'è la manopola Volume nella scheda Suono, con i suoi −/+.
@@ -117,7 +136,8 @@ docs/        prompt originale, piano e documentazione
 - [x] **Fase 0**: progetto base, pagina "Hello beat" con il tamburello, PWA, test, pubblicata su https://enea-tech.github.io/radici/ *(da provare dall'utente su iPhone, anche in modalità silenziosa)*
 - [x] **Fase 1**: drum machine a 16 step, 8 tracce, 6 groove pronti, mute/solo, forza e raffiche *(da provare dall'utente su iPhone: suono, pressione lunga, silenzioso)*
 - [x] **Fase 2**: salvataggio con nome (IndexedDB e file), lavoro in corso salvato da solo, export WAV, scheda Suono con manopole, 6 kit, 8 campioni 808 nuovi e il tamburello *(da provare dall'utente su iPhone: salva e riapri, export su WhatsApp, manopole)*
-- [ ] Fase 3: basso, accordi e melodia (piano roll con blocco della scala, accordi pronti, skank e bubble)
+- [x] **Fase 3A**: basso (piano roll, glide), accordi in levare (skank, bubble), tonalità e scala, giro da 1/2/4 battute, giri pronti, basso dagli accordi, 2 strumenti campionati *(da provare dall'utente su iPhone: giro Roots + basso, cambio tonalità, 808 con glide, export)*
+- [ ] Fase 3B: melodia (synth e fiati), tastiera sullo schermo da suonare e registrare, tastiera MIDI sul computer
 - [ ] Fase 4: mixer ed effetti dub (EQ, filtro a mano, delay dal vivo, molla, sirena, master con compressore e VU)
 - [ ] Fase 5: canzone (pattern e arrangiamento), sampler, Annulla/Ripeti
 - [ ] Fase 6: modalità Impara e **Guida**: il tutorial chiesto dall'utente (uso dell'app, strumenti, sonorità dei generi)

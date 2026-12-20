@@ -1,11 +1,18 @@
 // Il beat che arriva da fuori (un file, il magazzino dell'app) va controllato prima di usarlo.
+import { parseChord, ROOTS, SCALE_IDS, type Key } from './music'
+import { addNote } from './parts'
 import {
+  BAR_OPTIONS,
   BPM_DEFAULT,
   clamp,
   createProject,
   DEFAULT_SETTINGS,
+  DEFAULT_KEY,
+  DEFAULT_RHYTHM,
   DEFAULT_SOUNDS,
+  emptyChannel,
   emptyTrack,
+  INSTRUMENT_SOUNDS,
   NAME_MAX,
   SCHEMA_VERSION,
   SETTING_LIMITS,
@@ -13,7 +20,12 @@ import {
   setSwing,
   STEP_COUNT,
   TRACK_IDS,
+  type Bars,
+  type BassTrack,
+  type Channel,
+  type ChordTrack,
   type DrumTrack,
+  type InstrumentId,
   type NumericSetting,
   type Project,
   type Roll,
@@ -21,6 +33,14 @@ import {
   type TrackId,
   type Velocity,
 } from './project'
+
+/** I nomi che un file può usare: suoni per famiglia e ritmi degli accordi */
+export interface Catalog {
+  drums: ReadonlySet<string>
+  bass: ReadonlySet<string>
+  chords: ReadonlySet<string>
+  rhythms: ReadonlySet<string>
+}
 
 /** Errore con un messaggio da mostrare così com'è */
 export class ProjectFileError extends Error {}
@@ -49,28 +69,66 @@ function readSettings(v: unknown): SoundSettings {
   return settings
 }
 
-function readTrack(raw: Record<string, unknown>, id: TrackId, knownSounds: ReadonlySet<string>): DrumTrack {
-  const steps = readRow(raw.steps, id, 0, 3, 0) as Velocity[]
-  // uno step spento non tiene la raffica, come in setVelocity
-  const rolls = readRow(raw.rolls, id, 1, 4, 1).map((r, i) => (steps[i] ? r : 1)) as Roll[]
+function readChannel(raw: Record<string, unknown>, fallbackSound: string, knownSounds: ReadonlySet<string>): Channel {
   return {
-    id,
-    sound: typeof raw.sound === 'string' && knownSounds.has(raw.sound) ? raw.sound : DEFAULT_SOUNDS[id],
+    sound: typeof raw.sound === 'string' && knownSounds.has(raw.sound) ? raw.sound : fallbackSound,
     settings: readSettings(raw.settings),
     volume: clamp(num(raw.volume, 0.8), 0, 1),
     mute: raw.mute === true,
     solo: raw.solo === true,
-    steps,
-    rolls,
   }
+}
+
+function readTrack(raw: Record<string, unknown>, id: TrackId, knownSounds: ReadonlySet<string>): DrumTrack {
+  const steps = readRow(raw.steps, id, 0, 3, 0) as Velocity[]
+  // uno step spento non tiene la raffica, come in setVelocity
+  const rolls = readRow(raw.rolls, id, 1, 4, 1).map((r, i) => (steps[i] ? r : 1)) as Roll[]
+  return { id, ...readChannel(raw, DEFAULT_SOUNDS[id], knownSounds), steps, rolls }
+}
+
+function readKey(v: unknown): Key {
+  const raw = isObject(v) ? v : {}
+  const root = ROOTS.find((r) => r === raw.root) ?? DEFAULT_KEY.root
+  const scale = SCALE_IDS.find((s) => s === raw.scale) ?? DEFAULT_KEY.scale
+  return { root, scale }
+}
+
+const instrument = (v: unknown, id: InstrumentId, known: ReadonlySet<string>) =>
+  isObject(v) ? readChannel(v, INSTRUMENT_SOUNDS[id], known) : emptyChannel(id)
+
+/** Le note passano da addNote, una alla volta: così valgono le stesse regole di quando le metti a mano */
+function readBass(v: unknown, project: Project, known: ReadonlySet<string>): BassTrack {
+  const raw = isObject(v) ? v : {}
+  let withNotes: Project = { ...project, bass: { ...instrument(v, 'bass', known), notes: [] } }
+  for (const n of Array.isArray(raw.notes) ? raw.notes.filter(isObject) : []) {
+    const velocity = clamp(Math.round(num(n.velocity, 3)), 1, 3) as 1 | 2 | 3
+    const note = { pitch: String(n.pitch), start: num(n.start, -1), length: num(n.length, 1), velocity, glide: n.glide === true }
+    try {
+      withNotes = addNote(withNotes, note)
+    } catch {
+      // una nota fuori portata o fuori dal giro si scarta: le altre restano
+    }
+  }
+  return withNotes.bass
+}
+
+function readChords(v: unknown, bars: Bars, catalog: Catalog): ChordTrack {
+  const raw = isObject(v) ? v : {}
+  const slots = Array.from({ length: bars * 2 }, (_, i) => {
+    const c = Array.isArray(raw.slots) ? raw.slots[i] : null
+    return typeof c === 'string' && parseChord(c) ? c : null
+  })
+  const rhythm = typeof raw.rhythm === 'string' && catalog.rhythms.has(raw.rhythm) ? raw.rhythm : DEFAULT_RHYTHM
+  return { ...instrument(v, 'chords', catalog.chords), slots, rhythm }
 }
 
 /**
  * Trasforma quello che arriva da fuori in un progetto valido della versione attuale.
  * La forma deve essere giusta; i numeri fuori misura tornano nei limiti e i suoni
- * sconosciuti diventano quelli di base. I file della versione 1 (Fase 1) partono con le manopole neutre.
+ * sconosciuti diventano quelli di base. I file della versione 1 (Fase 1) partono con le manopole neutre,
+ * quelli della 1 e della 2 con basso e accordi vuoti in La minore.
  */
-export function parseProject(data: unknown, knownSounds: ReadonlySet<string>): Project {
+export function parseProject(data: unknown, catalog: Catalog): Project {
   if (!isObject(data) || !isObject(data.drums) || !Array.isArray(data.drums.tracks)) throw new ProjectFileError(NON_RADICI)
   const version = data.schemaVersion
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) throw new ProjectFileError(NON_RADICI)
@@ -82,14 +140,16 @@ export function parseProject(data: unknown, knownSounds: ReadonlySet<string>): P
   if (!rawTracks.some((t) => (TRACK_IDS as readonly unknown[]).includes(t.id))) throw new ProjectFileError(NON_RADICI)
   const tracks = TRACK_IDS.map((id) => {
     const raw = rawTracks.find((t) => t.id === id)
-    return raw ? readTrack(raw, id, knownSounds) : emptyTrack(id)
+    return raw ? readTrack(raw, id, catalog.drums) : emptyTrack(id)
   })
 
   const base = createProject()
   const name = typeof data.name === 'string' && data.name.trim() ? data.name.trim().slice(0, NAME_MAX) : 'Beat senza nome'
   const kit = typeof data.kit === 'string' ? data.kit : base.kit
-  const project: Project = { ...base, name, kit, drums: { steps: STEP_COUNT, tracks } }
-  return setSwing(setBpm(project, num(data.bpm, BPM_DEFAULT)), num(data.swing, 0))
+  const bars = BAR_OPTIONS.find((b) => b === data.bars) ?? 1
+  const project: Project = { ...base, name, kit, key: readKey(data.key), bars, drums: { steps: STEP_COUNT, tracks } }
+  const full: Project = { ...project, bass: readBass(data.bass, project, catalog.bass), chords: readChords(data.chords, bars, catalog) }
+  return setSwing(setBpm(full, num(data.bpm, BPM_DEFAULT)), num(data.swing, 0))
 }
 
 /** Il testo del file: JSON con gli a capo, leggibile anche da una persona (o da Claude) */

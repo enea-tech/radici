@@ -45,6 +45,19 @@ const vediMixer = async (page: Page) => {
   if (await vista.isVisible()) await vista.click()
 }
 
+const vista = (page: Page, nome: string) => page.getByRole('button', { name: nome, exact: true }).click()
+/** Una casella del piano roll, es. cella(page, 'La 1', 1); trova anche quelle dell'altra pagina */
+const cella = (page: Page, nota: string, numero: number) =>
+  page.getByRole('button', { name: new RegExp(`^${nota}, step ${numero}(,|$)`), includeHidden: true })
+const casella = (page: Page, battuta: number, meta: 'prima' | 'seconda') =>
+  page.getByRole('button', { name: new RegExp(`^Battuta ${battuta}, ${meta} metà: `) })
+async function riddimRoots(page: Page) {
+  await vista(page, 'Accordi')
+  await page.getByRole('button', { name: /^Roots/ }).click()
+  await vista(page, 'Basso')
+  await page.getByRole('button', { name: 'Basso dagli accordi' }).click()
+}
+
 const MISURE = {
   iphoneVerticale: { width: 393, height: 852 },
   iphoneOrizzontale: { width: 852, height: 393 },
@@ -156,7 +169,7 @@ test('mute e solo dal mixer', async ({ page }) => {
   await page.getByRole('button', { name: 'Solo: Snare' }).click()
   await expect(page.getByRole('button', { name: 'Muto: Kick' })).toHaveAttribute('aria-pressed', 'true')
 
-  const vistaGriglia = page.getByRole('button', { name: 'Griglia', exact: true })
+  const vistaGriglia = page.getByRole('button', { name: 'Batteria', exact: true })
   if (await vistaGriglia.isVisible()) await vistaGriglia.click()
   await expect(page.locator('.riga[data-stato="muto"]')).toContainText('Kick')
   await expect(page.locator('.riga[data-stato="solo"]')).toContainText('Snare')
@@ -207,7 +220,7 @@ test('ogni comando visibile è grande almeno 44 px', async ({ page }) => {
   await apri(page)
   await page.getByRole('button', { name: 'Mixer', exact: true }).click()
   await controlla('mixer su iPhone')
-  await page.getByRole('button', { name: 'Griglia', exact: true }).click()
+  await page.getByRole('button', { name: 'Batteria', exact: true }).click()
   await step(page, 'Kick', 1).click({ button: 'right' })
   await controlla('menu dello step su iPhone')
   // la scheda Suono, con le manopole e le regolazioni avanzate
@@ -222,6 +235,19 @@ test('ogni comando visibile è grande almeno 44 px', async ({ page }) => {
   await page.keyboard.press('Escape')
   await apriFile(page)
   await controlla('menu File su iPhone')
+  await page.keyboard.press('Escape')
+  // basso e accordi, con le loro finestre
+  await page.getByRole('button', { name: 'Accordi', exact: true }).click()
+  await page.getByRole('button', { name: /^Roots/ }).click()
+  await controlla('accordi su iPhone')
+  await casella(page, 1, 'prima').click()
+  await controlla('scelta accordo su iPhone')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Basso', exact: true }).click()
+  await page.getByRole('button', { name: 'Basso dagli accordi' }).click()
+  await controlla('basso su iPhone')
+  await cella(page, 'La 1', 1).click({ button: 'right' })
+  await controlla('menu della nota su iPhone')
 })
 
 test('la pagina Crediti nomina la fonte dei campioni', async ({ page }) => {
@@ -324,7 +350,7 @@ test('scarica il file del progetto e lo riapre; un file rotto viene rifiutato', 
   const file = await download
   expect(file.suggestedFilename()).toBe('Viaggio.json')
   const percorso = await file.path()
-  expect(JSON.parse(await readFile(percorso, 'utf8'))).toMatchObject({ schemaVersion: 2, name: 'Viaggio', bpm: 90 })
+  expect(JSON.parse(await readFile(percorso, 'utf8'))).toMatchObject({ schemaVersion: 3, name: 'Viaggio', bpm: 90 })
 
   await (await apriFile(page)).getByRole('button', { name: 'Nuovo beat' }).click()
   await expect(step(page, 'Kick', 1)).toHaveAttribute('aria-pressed', 'false')
@@ -342,11 +368,8 @@ test('scarica il file del progetto e lo riapre; un file rotto viene rifiutato', 
   await expect(barraBeat(page)).toHaveAccessibleName('Viaggio, non salvato. Apri I miei beat')
 })
 
-test('esporta un WAV vero, non silenzioso e lungo quanto deve', async ({ page }) => {
-  const errori = raccogliErrori(page)
-  await apri(page)
-  test.skip(!(await haAudioWeb(page)), "Questo browser di prova non ha l'audio web (WebKit su Windows)")
-
+/** Esporta 1 battuta in WAV e ne legge durata (secondi) e picco (0-32767) */
+async function esportaUnaBattuta(page: Page) {
   const foglio = page.getByRole('dialog', { name: 'Esporta audio' })
   await (await apriFile(page)).getByRole('button', { name: 'Esporta audio (WAV)…' }).click()
   await foglio.getByRole('button', { name: '1 battuta' }).click()
@@ -366,11 +389,19 @@ test('esporta un WAV vero, non silenzioso e lungo quanto deve', async ({ page })
   const campioniAlSecondo = wav.readUInt32LE(24)
   const inizio = wav.indexOf('data', 12) + 8
   const byte = wav.readUInt32LE(inizio - 4)
-  // 1 battuta a 90 BPM = 16 sedicesimi da 1/6 di secondo, più 2 secondi di coda
-  expect(byte / (canali * 2 * campioniAlSecondo)).toBeCloseTo(16 / 6 + 2, 1)
-
   let picco = 0
   for (let i = inizio; i < inizio + byte; i += 2) picco = Math.max(picco, Math.abs(wav.readInt16LE(i)))
+  return { secondi: byte / (canali * 2 * campioniAlSecondo), picco }
+}
+
+test('esporta un WAV vero, non silenzioso e lungo quanto deve', async ({ page }) => {
+  const errori = raccogliErrori(page)
+  await apri(page)
+  test.skip(!(await haAudioWeb(page)), "Questo browser di prova non ha l'audio web (WebKit su Windows)")
+
+  const { secondi, picco } = await esportaUnaBattuta(page)
+  // 1 battuta a 90 BPM = 16 sedicesimi da 1/6 di secondo, più 2 secondi di coda
+  expect(secondi).toBeCloseTo(16 / 6 + 2, 1)
   expect(picco).toBeGreaterThan(3000) // c'è suono vero
   expect(picco).toBeLessThan(32767) // e il limiter non lo fa gracchiare
   expect(errori).toEqual([])
@@ -435,4 +466,77 @@ test('cambiare kit chiede conferma solo se hai cambiato i suoni a mano', async (
   page.once('dialog', (d) => void d.accept())
   await kit.selectOption('roots')
   await expect(kit).toHaveValue('roots')
+})
+
+/* ---------- Fase 3A: basso, accordi, tonalità ---------- */
+
+test("accordi: un giro pronto riempie le caselle, un tocco cambia l'accordo e il ritmo", async ({ page }) => {
+  const errori = raccogliErrori(page)
+  await apri(page)
+  await vista(page, 'Accordi')
+  await expect(casella(page, 1, 'prima')).toHaveAccessibleName(/: vuota\./)
+
+  await page.getByRole('button', { name: /^Roots/ }).click()
+  await expect(casella(page, 1, 'prima')).toHaveAccessibleName(/: La minore\./)
+  await expect(casella(page, 2, 'seconda')).toHaveAccessibleName(/: Re minore\./)
+  await expect(page.getByRole('button', { name: '2 battute' })).toHaveAttribute('aria-pressed', 'true')
+
+  await casella(page, 2, 'seconda').click()
+  const foglio = page.getByRole('dialog', { name: 'Battuta 2, seconda metà' })
+  await foglio.getByRole('button', { name: 'Mi minore', exact: true }).click()
+  await foglio.getByRole('button', { name: 'Fatto' }).click()
+  await expect(casella(page, 2, 'seconda')).toHaveAccessibleName(/: Mi minore\./)
+
+  await page.getByRole('button', { name: 'Bubble' }).click()
+  await expect(page.getByRole('button', { name: 'Bubble' })).toHaveAttribute('aria-pressed', 'true')
+  expect(errori).toEqual([])
+})
+
+test('basso: metti e togli una nota, basso dagli accordi, la tonalità sposta tutto e resta dopo il salvataggio', async ({
+  page,
+}) => {
+  const errori = raccogliErrori(page)
+  await apri(page)
+  await vista(page, 'Basso')
+  const la = cella(page, 'La 1', 1)
+  await la.click()
+  await expect(la).toHaveAttribute('aria-pressed', 'true')
+  await la.click()
+  await expect(la).toHaveAttribute('aria-pressed', 'false')
+
+  await riddimRoots(page)
+  await expect(cella(page, 'La 1', 1)).toHaveAccessibleName(/nota forte/)
+
+  // in Do minore tutto sale di 3 semitoni: La → Do, Lam → Dom
+  await page.getByRole('combobox', { name: 'Tonalità' }).selectOption('C')
+  await expect(cella(page, 'Do 2', 1)).toHaveAccessibleName(/nota forte/)
+  await expect(cella(page, 'La 1', 1)).toHaveCount(0)
+
+  await salvaConNome(page, 'Riddim')
+  await page.waitForTimeout(800) // il lavoro in corso si salva da solo dopo 0,4 s
+  await apri(page)
+  await vista(page, 'Basso')
+  await expect(cella(page, 'Do 2', 1)).toHaveAccessibleName(/nota forte/)
+  await vista(page, 'Accordi')
+  await expect(casella(page, 1, 'prima')).toHaveAccessibleName(/: Do minore\./)
+  await expect(casella(page, 2, 'prima')).toHaveAccessibleName(/: Fa minore\./)
+  expect(errori).toEqual([])
+})
+
+test('il WAV contiene anche basso e accordi', async ({ page }) => {
+  const errori = raccogliErrori(page)
+  await apri(page)
+  test.skip(!(await haAudioWeb(page)), "Questo browser di prova non ha l'audio web (WebKit su Windows)")
+  await riddimRoots(page)
+  await vediMixer(page)
+
+  // col solo si sente una traccia sola: se il WAV non è muto, quella traccia c'è
+  for (const traccia of ['Basso', 'Accordi']) {
+    const solo = page.getByRole('button', { name: `Solo: ${traccia}` })
+    await solo.click()
+    const { picco } = await esportaUnaBattuta(page)
+    expect(picco, traccia).toBeGreaterThan(3000)
+    await solo.click()
+  }
+  expect(errori).toEqual([])
 })

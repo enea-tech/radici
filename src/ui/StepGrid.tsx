@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { isAudible } from '../core/playback'
-import { getTrack, STEP_COUNT, toggleStep, TRACK_IDS, type TrackId } from '../core/project'
+import { getTrack, STEP_COUNT, toggleStep, TRACK_IDS, type ChannelId, type TrackId } from '../core/project'
 import { TRACK_NAMES, VELOCITY_NAMES } from '../data/sounds'
 import { useBeat } from '../state/useBeat'
 import { useLongPress } from './useLongPress'
@@ -16,7 +16,7 @@ interface Props {
   /** se c'è, un tocco semplice fa questo invece di accendere o spegnere */
   onTap?: OpenMenu
   /** apre la scheda Suono (dal nome della traccia, sugli schermi larghi) */
-  onSound: (id: TrackId) => void
+  onSound: (id: ChannelId) => void
 }
 
 interface RowProps {
@@ -67,7 +67,7 @@ const TrackRow = memo(function TrackRow({ id, onMenu, onTap, onSound }: RowProps
 function StepButton({ id, step, onMenu, onTap }: RowProps & { step: number }) {
   const velocity = useBeat((s) => getTrack(s.project, id).steps[step])
   const roll = useBeat((s) => getTrack(s.project, id).rolls[step])
-  const ora = useBeat((s) => s.playhead === step)
+  const ora = useBeat((s) => s.playhead % STEP_COUNT === step)
   const edit = useBeat((s) => s.edit)
   const press = useLongPress(() => onMenu(id, step))
 

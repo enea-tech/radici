@@ -1,7 +1,8 @@
 // Il magazzino dei suoni: i campioni 808 scaricati una volta sola e le percussioni sintetizzate
 // "registrate" in un buffer. Lo usano sia il beat dal vivo sia l'export WAV.
 import * as Tone from 'tone'
-import { SOUNDS, type Sound } from '../data/sounds'
+import { noteToMidi } from '../core/music'
+import { SOUNDS, type Instrument, type Sound } from '../data/sounds'
 
 const SAMPLE_URL = `${import.meta.env.BASE_URL}samples/tr808/`
 
@@ -127,5 +128,46 @@ export function loadBank(): Promise<SampleBank> {
     loading = null
     throw error
   })
+  return loading
+}
+
+const INSTRUMENT_URL = `${import.meta.env.BASE_URL}samples/strumenti/`
+
+/** Campioni di uno strumento: numero MIDI della nota → suono */
+export type InstrumentSamples = Map<number, Tone.ToneAudioBuffer>
+
+const instrumentLoads = new Map<string, Promise<InstrumentSamples>>()
+const instrumentReady = new Map<string, InstrumentSamples>()
+
+/** I campioni già scaricati di uno strumento (vuoto per i synth, undefined se non ancora pronti) */
+export function instrumentSamples(instrument: Instrument): InstrumentSamples | undefined {
+  return instrument.samples ? instrumentReady.get(instrument.id) : new Map()
+}
+
+/** Scarica i campioni di uno strumento la prima volta che serve; se fallisce si può riprovare */
+export function loadInstrument(instrument: Instrument): Promise<InstrumentSamples> {
+  const { samples } = instrument
+  if (!samples) return Promise.resolve(new Map())
+  let loading = instrumentLoads.get(instrument.id)
+  if (!loading) {
+    loading = Promise.all(
+      samples.files.map(async (file) => {
+        // "As1" → La#1: il nome del file usa la "s" al posto del diesis
+        const midi = noteToMidi(file.replace('s', '#'))!
+        return [midi, await Tone.ToneAudioBuffer.fromUrl(`${INSTRUMENT_URL}${samples.folder}/${file}.mp3`)] as const
+      }),
+    ).then(
+      (entries) => {
+        const map: InstrumentSamples = new Map(entries)
+        instrumentReady.set(instrument.id, map)
+        return map
+      },
+      (error) => {
+        instrumentLoads.delete(instrument.id)
+        throw error
+      },
+    )
+    instrumentLoads.set(instrument.id, loading)
+  }
   return loading
 }

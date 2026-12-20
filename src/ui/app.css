@@ -266,8 +266,26 @@ select {
   color: var(--luminaria);
 }
 
+/* le viste: sul telefono i quattro tasti occupano tutta la riga */
+.segmenti--vista {
+  flex: 1 1 100%;
+}
+
+.segmenti--vista button {
+  flex: 1 1 0;
+  padding: 0 6px;
+}
+
+@media (min-width: 700px) {
+  .segmenti--vista {
+    flex: 0 1 auto;
+  }
+}
+
+/* le pagine da 8 step servono solo a batteria e basso */
+.app[data-vista='accordi'] .segmenti--pagine,
 .app[data-vista='mixer'] .segmenti--pagine {
-  visibility: hidden;
+  display: none;
 }
 
 /* ---------- pannelli ---------- */
@@ -536,10 +554,15 @@ select {
   gap: 8px;
 }
 
-/* sotto i 1340 px si vede la griglia oppure il mixer; sopra, tutti e due */
+/* si vede il pannello scelto; da 1340 px il mixer sta sempre a lato */
+.app:not([data-vista='batteria']) .pannello-griglia,
+.app:not([data-vista='basso']) .pannello-basso,
+.app:not([data-vista='accordi']) .pannello-accordi {
+  display: none;
+}
+
 @media (max-width: 1339.98px) {
-  .app[data-vista='griglia'] .mixer,
-  .app[data-vista='mixer'] .pannello-griglia {
+  .app:not([data-vista='mixer']) .mixer {
     display: none;
   }
 }
@@ -556,7 +579,11 @@ select {
     background: var(--fondale);
   }
 
-  .segmenti--vista {
+  .app[data-vista='mixer'] .pannello-griglia {
+    display: grid;
+  }
+
+  .segmenti--vista [data-vista='mixer'] {
     display: none;
   }
 }
@@ -564,6 +591,294 @@ select {
 .piede {
   display: flex;
   justify-content: flex-end;
+}
+
+/* ---------- basso e accordi ---------- */
+.pannello-basso,
+.pannello-accordi {
+  display: grid;
+  gap: 12px;
+}
+
+.pannello__testa {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tonalita,
+.tonalita__scelte {
+  display: grid;
+  gap: 8px;
+}
+
+@media (min-width: 700px) {
+  .tonalita__scelte {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.basso__auto {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  align-items: center;
+  gap: 8px;
+}
+
+.basso__comandi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+}
+
+.basso__gruppo {
+  display: grid;
+  gap: 2px;
+}
+
+/* piano roll: una riga per nota, il nome a sinistra */
+.roll {
+  display: grid;
+  gap: 2px;
+}
+
+/* su iPhone la colonna dei nomi è stretta: così 8 caselle da 44 px stanno in 393 px.
+   I nomi lunghi (Sol#) sbordano a sinistra, nel margine della pagina */
+.roll__riga {
+  display: grid;
+  grid-template-columns: 1.5rem repeat(8, minmax(0, 1fr));
+  align-items: center;
+}
+
+.roll__nome {
+  justify-self: end;
+  padding-right: 3px;
+  font-size: 0.6875rem;
+  color: var(--pietra-tenue);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* la nota di casa in oro: è il punto di riferimento */
+.roll__riga[data-casa] .roll__nome {
+  color: var(--luminaria);
+  font-weight: 700;
+}
+
+.roll__riga[data-fuori] .roll__nome {
+  font-style: italic;
+}
+
+.cella {
+  position: relative;
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.cella::before {
+  content: '';
+  position: absolute;
+  inset: 2px 1px;
+  border-radius: 6px;
+  background: var(--step-spento);
+  box-shadow: inset 0 0 0 1px var(--step-bordo);
+}
+
+.cella[data-battito='1']::before {
+  background: var(--step-spento-alt);
+}
+
+.roll__riga[data-casa] .cella:not([data-parte])::before {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--luminaria) 55%, var(--step-spento));
+}
+
+/* la nota: un tratto d'oro che parte dalla sua casella e continua per la sua durata */
+.cella[data-parte]::before {
+  background: var(--luminaria);
+  box-shadow: none;
+}
+
+.cella[data-parte='inizio']::before {
+  right: 0;
+  border-radius: 6px 0 0 6px;
+}
+
+.cella[data-parte='dentro']::before {
+  inset: 2px 0;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--luminaria) 70%, var(--fondale-alto));
+}
+
+.cella[data-parte][data-forza='1']::before {
+  opacity: 0.55;
+}
+
+.cella[data-parte][data-forza='2']::before {
+  opacity: 0.78;
+}
+
+/* anello chiaro fuori e scuro dentro, come lo step della batteria: si vede anche sull'oro */
+.cella[data-ora]::before {
+  outline: 2px solid var(--pietra);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 4px var(--mare-notte);
+}
+
+.cella:focus-visible {
+  outline-offset: -2px;
+}
+
+/* il contorno d'oro del focus non deve confondersi con la nota d'oro */
+.cella[data-parte]:focus-visible::before {
+  box-shadow: inset 0 0 0 3px var(--mare-notte);
+}
+
+.cella__glide {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: var(--mare-notte);
+  pointer-events: none;
+}
+
+@media (max-width: 699.98px) {
+  .roll[data-pagina='0'] .cella[data-meta='1'],
+  .roll[data-pagina='1'] .cella[data-meta='0'] {
+    display: none;
+  }
+}
+
+@media (min-width: 700px) {
+  .roll__riga {
+    grid-template-columns: 2.75rem repeat(16, minmax(0, 1fr));
+  }
+
+  .roll__nome {
+    font-size: 0.75rem;
+  }
+}
+
+/* accordi */
+.giri {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 6px;
+}
+
+.giro {
+  display: grid;
+  justify-items: start;
+  align-content: center;
+  min-height: var(--tocco-minimo);
+  padding: 6px 10px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio);
+  background: var(--fondale-alto);
+  color: var(--pietra);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.giro strong {
+  font-size: 0.875rem;
+}
+
+.giro span {
+  font-size: 0.8125rem;
+}
+
+.caselle {
+  display: grid;
+  gap: 6px;
+}
+
+.caselle__battuta {
+  display: grid;
+  grid-template-columns: 5.5rem repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px;
+}
+
+.caselle__nome {
+  font-size: 0.8125rem;
+  color: var(--pietra-tenue);
+}
+
+.casella {
+  min-height: 52px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio);
+  background: var(--fondale-alto);
+  color: var(--luminaria);
+  font-size: 1.125rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.casella[data-vuota] {
+  border: 1px dashed var(--step-bordo);
+  background: var(--step-spento);
+  color: var(--pietra);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.casella[data-ora] {
+  outline: 2px solid var(--pietra);
+  outline-offset: 2px;
+}
+
+/* nomi lunghi (Skank in levare): due colonne, scritti come sono */
+.scelta__opzioni.scelta__opzioni--a-capo {
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+}
+
+.scelta__opzioni.scelta__opzioni--a-capo button {
+  padding-inline: 8px;
+  text-transform: none;
+}
+
+.tasti-accordo {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+  gap: 6px;
+}
+
+.tasti-accordo button {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  min-height: 56px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio);
+  background: var(--fondale-alto);
+  color: var(--pietra);
+  font-size: 1.125rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tasti-accordo button[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--luminaria);
+  color: var(--mare-notte);
+}
+
+.tasti-accordo small {
+  font-size: 0.6875rem;
+  font-weight: 400;
 }
 
 /* ---------- finestre (menu dello step, crediti) ---------- */

@@ -1,7 +1,8 @@
 // Il beat come dati: schema JSON versionato e funzioni che lo modificano.
 // Ogni funzione restituisce un progetto nuovo e non tocca quello vecchio.
+import type { Key, ScaleId } from './music'
 
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 export const STEP_COUNT = 16
 export const BPM_MIN = 60
 export const BPM_MAX = 160
@@ -73,17 +74,55 @@ export const DEFAULT_SETTINGS: SoundSettings = {
   reverse: false,
 }
 
-export interface DrumTrack {
-  id: TrackId
+/** Quello che ogni traccia ha in comune: il suono, le sue manopole e il mix */
+export interface Channel {
   sound: string
   settings: SoundSettings
   /** 0-1 */
   volume: number
   mute: boolean
   solo: boolean
+}
+
+export interface DrumTrack extends Channel {
+  id: TrackId
   steps: Velocity[]
   rolls: Roll[]
 }
+
+/** Le tracce suonate (non batteria) */
+export const INSTRUMENT_IDS = ['bass', 'chords'] as const
+export type InstrumentId = (typeof INSTRUMENT_IDS)[number]
+/** Una traccia qualsiasi: della batteria o uno strumento */
+export type ChannelId = TrackId | InstrumentId
+
+export const isInstrument = (id: ChannelId): id is InstrumentId => id === 'bass' || id === 'chords'
+
+/** Una nota del basso. pitch in inglese ("A2"), come il formato per Claude; start e length in step dall'inizio del giro */
+export interface Note {
+  pitch: string
+  start: number
+  length: number
+  velocity: 1 | 2 | 3
+  /** scivola dalla nota prima invece di ripartire (808) */
+  glide: boolean
+}
+
+export interface BassTrack extends Channel {
+  /** una nota alla volta, in ordine di inizio */
+  notes: Note[]
+}
+
+export interface ChordTrack extends Channel {
+  /** due caselle per battuta (mezza battuta l'una): nome dell'accordo in inglese ("Am") o vuota */
+  slots: (string | null)[]
+  /** id del ritmo (skank, bubble…) */
+  rhythm: string
+}
+
+/** Battute del giro di basso e accordi; la batteria (1 battuta) si ripete sotto */
+export const BAR_OPTIONS = [1, 2, 4] as const
+export type Bars = (typeof BAR_OPTIONS)[number]
 
 export interface Project {
   schemaVersion: typeof SCHEMA_VERSION
@@ -93,7 +132,11 @@ export interface Project {
   swing: number
   /** il kit di partenza: "Ripristina" riporta i suoni a questo */
   kit: string
+  key: Key
+  bars: Bars
   drums: { steps: typeof STEP_COUNT; tracks: DrumTrack[] }
+  bass: BassTrack
+  chords: ChordTrack
 }
 
 /** Un kit: il suono e le manopole di ogni traccia */
@@ -119,6 +162,32 @@ export interface Groove {
   rolls?: Partial<Record<TrackId, string>>
 }
 
+/** Un ritmo degli accordi su una battuta: 'x' = colpo, '-' = tiene, '.' = silenzio */
+export interface ChordRhythm {
+  id: string
+  name: string
+  description: string
+  pattern: string
+}
+
+/** Un giro pronto: gradi della scala, uno per casella (mezza battuta), es. '1 1 4 4' */
+export interface Progression {
+  id: string
+  style: string
+  scales: readonly ScaleId[]
+  degrees: string
+  rhythm: string
+}
+
+/** Una linea di basso su una battuta: R = nota dell'accordo, 3 = terza, 5 = quinta, 8 = ottava, '-' = tiene, '.' = pausa */
+export interface BassLine {
+  id: string
+  name: string
+  pattern: string
+  /** le note che cambiano altezza scivolano dalla precedente (808) */
+  glide: boolean
+}
+
 export const DEFAULT_SOUNDS: Record<TrackId, string> = {
   kick: '808-kick-media',
   snare: '808-snare-secca',
@@ -134,6 +203,17 @@ export const DEFAULT_SOUNDS: Record<TrackId, string> = {
 export const DEFAULT_KIT_ID = '808'
 
 export const DEFAULT_VOLUME = 0.8
+
+export const INSTRUMENT_SOUNDS: Record<InstrumentId, string> = { bass: 'basso-reggae', chords: 'piano-elettrico' }
+
+/** Le manopole di partenza degli strumenti: "Ripristina" torna qui (gli strumenti non hanno un kit) */
+export const INSTRUMENT_SETTINGS: Record<InstrumentId, SoundSettings> = {
+  bass: DEFAULT_SETTINGS,
+  chords: { ...DEFAULT_SETTINGS, release: 50, reverb: 20 },
+}
+
+export const DEFAULT_KEY: Key = { root: 'A', scale: 'minore' }
+export const DEFAULT_RHYTHM = 'skank'
 
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 
@@ -157,9 +237,24 @@ export function createProject(): Project {
     bpm: BPM_DEFAULT,
     swing: 0,
     kit: DEFAULT_KIT_ID,
+    key: DEFAULT_KEY,
+    bars: 1,
     drums: { steps: STEP_COUNT, tracks: TRACK_IDS.map(emptyTrack) },
+    bass: { ...emptyChannel('bass'), notes: [] },
+    chords: { ...emptyChannel('chords'), slots: [null, null], rhythm: DEFAULT_RHYTHM },
   }
 }
+
+export function emptyChannel(id: InstrumentId): Channel {
+  return { sound: INSTRUMENT_SOUNDS[id], settings: INSTRUMENT_SETTINGS[id], volume: DEFAULT_VOLUME, mute: false, solo: false }
+}
+
+export function getChannel(project: Project, id: ChannelId): Channel {
+  return id === 'bass' ? project.bass : id === 'chords' ? project.chords : getTrack(project, id)
+}
+
+/** Tutte le tracce, batteria e strumenti: servono a mute e solo */
+export const allChannels = (project: Project): Channel[] => [...project.drums.tracks, project.bass, project.chords]
 
 export function getTrack(project: Project, id: TrackId): DrumTrack {
   const track = project.drums.tracks.find((t) => t.id === id)
@@ -176,6 +271,12 @@ function updateTrack(project: Project, id: TrackId, change: (t: DrumTrack) => Pa
       tracks: project.drums.tracks.map((t) => (t.id === id ? { ...t, ...change(t) } : t)),
     },
   }
+}
+
+function updateChannel(project: Project, id: ChannelId, change: (c: Channel) => Partial<Channel>): Project {
+  if (id === 'bass') return { ...project, bass: { ...project.bass, ...change(project.bass) } }
+  if (id === 'chords') return { ...project, chords: { ...project.chords, ...change(project.chords) } }
+  return updateTrack(project, id, change)
 }
 
 function checkStep(step: number) {
@@ -218,22 +319,22 @@ export function setSwing(project: Project, swing: number): Project {
   return { ...project, swing: clamp(Math.round(swing), 0, 100) }
 }
 
-export function setTrackVolume(project: Project, id: TrackId, volume: number): Project {
+export function setTrackVolume(project: Project, id: ChannelId, volume: number): Project {
   if (!Number.isFinite(volume)) return project
-  return updateTrack(project, id, () => ({ volume: clamp(volume, 0, 1) }))
+  return updateChannel(project, id, () => ({ volume: clamp(volume, 0, 1) }))
 }
 
-export function toggleMute(project: Project, id: TrackId): Project {
-  return updateTrack(project, id, (t) => ({ mute: !t.mute }))
+export function toggleMute(project: Project, id: ChannelId): Project {
+  return updateChannel(project, id, (t) => ({ mute: !t.mute }))
 }
 
-export function toggleSolo(project: Project, id: TrackId): Project {
-  return updateTrack(project, id, (t) => ({ solo: !t.solo }))
+export function toggleSolo(project: Project, id: ChannelId): Project {
+  return updateChannel(project, id, (t) => ({ solo: !t.solo }))
 }
 
 /** Cambia il suono e tiene le manopole, come cambiare campione su un canale di FL Studio */
-export function setTrackSound(project: Project, id: TrackId, sound: string): Project {
-  return updateTrack(project, id, () => ({ sound }))
+export function setTrackSound(project: Project, id: ChannelId, sound: string): Project {
+  return updateChannel(project, id, () => ({ sound }))
 }
 
 export function setName(project: Project, name: string): Project {
@@ -241,19 +342,19 @@ export function setName(project: Project, name: string): Project {
   return clean ? { ...project, name: clean } : project
 }
 
-export function setSoundSetting(project: Project, id: TrackId, key: NumericSetting, value: number): Project {
+export function setSoundSetting(project: Project, id: ChannelId, key: NumericSetting, value: number): Project {
   if (!Number.isFinite(value)) return project
   const { min, max } = SETTING_LIMITS[key]
-  return updateTrack(project, id, (t) => ({ settings: { ...t.settings, [key]: clamp(Math.round(value), min, max) } }))
+  return updateChannel(project, id, (t) => ({ settings: { ...t.settings, [key]: clamp(Math.round(value), min, max) } }))
 }
 
 /** Passa-basso o passa-alto; il filtro riparte aperto, così il suono non sparisce */
-export function setFilterType(project: Project, id: TrackId, filter: SoundSettings['filter']): Project {
-  return updateTrack(project, id, (t) => ({ settings: { ...t.settings, filter, tone: filter === 'lowpass' ? 100 : 0 } }))
+export function setFilterType(project: Project, id: ChannelId, filter: SoundSettings['filter']): Project {
+  return updateChannel(project, id, (t) => ({ settings: { ...t.settings, filter, tone: filter === 'lowpass' ? 100 : 0 } }))
 }
 
-export function toggleReverse(project: Project, id: TrackId): Project {
-  return updateTrack(project, id, (t) => ({ settings: { ...t.settings, reverse: !t.settings.reverse } }))
+export function toggleReverse(project: Project, id: ChannelId): Project {
+  return updateChannel(project, id, (t) => ({ settings: { ...t.settings, reverse: !t.settings.reverse } }))
 }
 
 export const kitSettings = (kit: Kit, id: TrackId): SoundSettings => ({ ...DEFAULT_SETTINGS, ...kit.settings?.[id] })
@@ -278,8 +379,9 @@ export function isKitCustomized(project: Project, kit: Kit): boolean {
   })
 }
 
-/** Riporta suono e manopole di una traccia a quelli del kit */
-export function resetSound(project: Project, id: TrackId, kit: Kit): Project {
+/** Riporta suono e manopole di una traccia a quelli del kit (gli strumenti tornano a quelli di partenza) */
+export function resetSound(project: Project, id: ChannelId, kit: Kit): Project {
+  if (isInstrument(id)) return updateChannel(project, id, () => ({ sound: INSTRUMENT_SOUNDS[id], settings: INSTRUMENT_SETTINGS[id] }))
   return updateTrack(project, id, () => ({ sound: kit.sounds[id], settings: kitSettings(kit, id) }))
 }
 

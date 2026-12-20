@@ -1,11 +1,13 @@
 import { useCallback, useState } from 'react'
 import { isAudioSupported } from './audio/engine'
-import type { TrackId } from './core/project'
+import { STEP_COUNT, type ChannelId, type TrackId } from './core/project'
 import { GROOVES } from './data/grooves'
 import { useBeat, type AudioStatus } from './state/useBeat'
+import { Accordi } from './ui/Accordi'
 import { Credits } from './ui/Credits'
 import { FileBar } from './ui/FileBar'
 import { Mixer } from './ui/Mixer'
+import { PianoRoll } from './ui/PianoRoll'
 import { Sheet } from './ui/Sheet'
 import { SoundSheet } from './ui/SoundSheet'
 import { StepGrid } from './ui/StepGrid'
@@ -59,31 +61,55 @@ function NotaGroove({ sceglie, onSceglie }: NotaProps) {
   )
 }
 
+type Vista = 'batteria' | 'basso' | 'accordi' | 'mixer'
+const VISTE: { id: Vista; nome: string }[] = [
+  { id: 'batteria', nome: 'Batteria' },
+  { id: 'basso', nome: 'Basso' },
+  { id: 'accordi', nome: 'Accordi' },
+  { id: 'mixer', nome: 'Mixer' },
+]
+
 export default function App() {
-  const [vista, setVista] = useState<'griglia' | 'mixer'>('griglia')
+  const [vista, setVista] = useState<Vista>('batteria')
   const [pagina, setPagina] = useState<0 | 1>(0)
+  const [battuta, setBattuta] = useState(0)
+  const [notaMenu, setNotaMenu] = useState<number | null>(null)
   const [segui, setSegui] = useState(true)
   const [menu, setMenu] = useState<MenuTarget | null>(null)
   const [crediti, setCrediti] = useState(false)
   const [sceglie, setSceglie] = useState(false)
-  const [suono, setSuono] = useState<TrackId | null>(null)
+  const [suono, setSuono] = useState<ChannelId | null>(null)
+  const bars = useBeat((s) => s.project.bars)
 
-  // pagina dello step che suona: cambia solo due volte per battuta
-  const paginaSuono = useBeat((s) => (s.playhead < 0 ? null : s.playhead < 8 ? 0 : 1))
+  // pagina e battuta dello step che suona: cambiano solo due volte per battuta
+  const paginaSuono = useBeat((s) => (s.playhead < 0 ? null : s.playhead % STEP_COUNT < 8 ? 0 : 1))
+  const battutaSuono = useBeat((s) => (s.playhead < 0 ? null : Math.floor(s.playhead / STEP_COUNT)))
   let paginaVista = segui && paginaSuono !== null ? paginaSuono : pagina
+  let battutaVista = Math.min(segui && battutaSuono !== null ? battutaSuono : battuta, bars - 1)
   // col menu aperto la pagina resta ferma: alla chiusura lo step di partenza deve essere ancora visibile
   if (menu) paginaVista = menu.step < 8 ? 0 : 1
+  if (notaMenu !== null && vista === 'basso') {
+    paginaVista = notaMenu % STEP_COUNT < 8 ? 0 : 1
+    battutaVista = Math.floor(notaMenu / STEP_COUNT)
+  }
 
   const apriMenu = useCallback((id: TrackId, step: number) => setMenu({ id, step }), [])
   const chiudiMenu = useCallback(() => setMenu(null), [])
   // dal menu dello step si passa alla scheda Suono: una finestra alla volta
-  const apriSuono = useCallback((id: TrackId) => {
+  const apriSuono = useCallback((id: ChannelId) => {
     setMenu(null)
     setSuono(id)
   }, [])
 
   function scegliPagina(p: 0 | 1) {
     setPagina(p)
+    setBattuta(battutaVista)
+    setSegui(false)
+  }
+
+  function scegliBattuta(b: number) {
+    setBattuta(b)
+    setPagina(paginaVista)
     setSegui(false)
   }
 
@@ -101,12 +127,11 @@ export default function App() {
 
       <div className="barra">
         <div className="segmenti segmenti--vista" role="group" aria-label="Cosa vedere">
-          <button type="button" aria-pressed={vista === 'griglia'} onClick={() => setVista('griglia')}>
-            Griglia
-          </button>
-          <button type="button" aria-pressed={vista === 'mixer'} onClick={() => setVista('mixer')}>
-            Mixer
-          </button>
+          {VISTE.map((v) => (
+            <button key={v.id} type="button" data-vista={v.id} aria-pressed={vista === v.id} onClick={() => setVista(v.id)}>
+              {v.nome}
+            </button>
+          ))}
         </div>
         <div className="segmenti segmenti--pagine" role="group" aria-label="Pagina degli step">
           <button type="button" aria-pressed={paginaVista === 0} aria-label="Step 1-8" onClick={() => scegliPagina(0)}>
@@ -128,10 +153,14 @@ export default function App() {
       </div>
 
       <main className="pannelli">
-        <section className="pannello-griglia" aria-label="Griglia">
+        <section className="pannello-griglia" aria-label="Batteria">
           <StepGrid page={paginaVista} onMenu={apriMenu} onTap={sceglie ? apriMenu : undefined} onSound={apriSuono} />
           <NotaGroove sceglie={sceglie} onSceglie={() => setSceglie((v) => !v)} />
         </section>
+        <PianoRoll
+          attivo={vista === 'basso'}
+          page={paginaVista} bar={battutaVista} onBar={scegliBattuta} onMenu={setNotaMenu} onSound={() => setSuono('bass')} />
+        <Accordi onSound={() => setSuono('chords')} />
         <Mixer onSound={apriSuono} />
       </main>
 

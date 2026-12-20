@@ -1,4 +1,6 @@
-import type { TrackId } from '../core/project'
+import { isInstrument, type ChannelId, type InstrumentId, type TrackId } from '../core/project'
+import type { Catalog } from '../core/projectFile'
+import { CHORD_RHYTHMS } from './parts'
 
 export type SoundFamily = 'kick' | 'snare' | 'hat' | 'tom' | 'perc'
 
@@ -52,7 +54,48 @@ export const SOUND_IDS: ReadonlySet<string> = new Set(SOUNDS.map((s) => s.id))
 
 export const soundsIn = (family: SoundFamily) => SOUNDS.filter((s) => s.family === family)
 
-export const soundLabel = (id: string) => SOUNDS.find((s) => s.id === id)?.label ?? id
+export interface Instrument {
+  id: string
+  track: InstrumentId
+  label: string
+  /** suono generato con Tone.js */
+  synth?: 'reggae' | '808' | 'rhodes' | 'organo'
+  /** campioni in public/samples/strumenti/<folder>/: "As1" = file As1.mp3, nota La#1 */
+  samples?: { folder: string; files: string[] }
+}
+
+// I campioni sono spiegati in public/samples/strumenti/CREDITI.txt
+export const INSTRUMENTS: Instrument[] = [
+  { id: 'basso-reggae', track: 'bass', label: 'Basso reggae', synth: 'reggae' },
+  { id: '808-glide', track: 'bass', label: '808 (col glide)', synth: '808' },
+  {
+    id: 'basso-elettrico',
+    track: 'bass',
+    label: 'Basso elettrico',
+    samples: { folder: 'basso-elettrico', files: ['E1', 'As1', 'E2', 'As2', 'E3', 'As3', 'E4'] },
+  },
+  { id: 'piano-elettrico', track: 'chords', label: 'Piano elettrico', synth: 'rhodes' },
+  { id: 'organo', track: 'chords', label: 'Organo (per il bubble)', synth: 'organo' },
+  {
+    id: 'chitarra',
+    track: 'chords',
+    label: 'Chitarra (per lo skank)',
+    samples: { folder: 'chitarra', files: ['Ds3', 'Fs3', 'A3', 'C4', 'Ds4', 'Fs4', 'A4', 'C5', 'Ds5'] },
+  },
+]
+
+export const instrumentsFor = (track: InstrumentId) => INSTRUMENTS.filter((i) => i.track === track)
+export const findInstrument = (id: string) => INSTRUMENTS.find((i) => i.id === id)
+
+export const soundLabel = (id: string) => SOUNDS.find((s) => s.id === id)?.label ?? findInstrument(id)?.label ?? id
+
+/** Quello che un file di beat può nominare: parseProject scarta il resto */
+export const CATALOG: Catalog = {
+  drums: SOUND_IDS,
+  bass: new Set(instrumentsFor('bass').map((i) => i.id)),
+  chords: new Set(instrumentsFor('chords').map((i) => i.id)),
+  rhythms: new Set(CHORD_RHYTHMS.map((r) => r.id)),
+}
 
 export const TRACK_NAMES: Record<TrackId, string> = {
   kick: 'Kick',
@@ -65,5 +108,10 @@ export const TRACK_NAMES: Record<TrackId, string> = {
   perc: 'Percussione',
 }
 
+export const INSTRUMENT_NAMES: Record<InstrumentId, string> = { bass: 'Basso', chords: 'Accordi' }
+
 /** Nome della forza del colpo (indice = 0-3, come negli step) */
 export const VELOCITY_NAMES = ['spento', 'piano', 'medio', 'forte'] as const
+
+/** Il nome di una traccia qualsiasi, batteria o strumento */
+export const channelName = (id: ChannelId) => (isInstrument(id) ? INSTRUMENT_NAMES[id] : TRACK_NAMES[id])

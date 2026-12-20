@@ -1,4 +1,4 @@
-import { getTrack, setRoll, setVelocity, type Roll, type TrackId, type Velocity } from '../core/project'
+import { getTrack, setRoll, setVelocity, type ChannelId, type Roll, type TrackId, type Velocity } from '../core/project'
 import { TRACK_NAMES, VELOCITY_NAMES } from '../data/sounds'
 import { useBeat } from '../state/useBeat'
 import { Sheet } from './Sheet'
@@ -15,7 +15,7 @@ interface Props {
   target: MenuTarget | null
   onClose: () => void
   /** apre la scheda Suono della traccia */
-  onSound: (id: TrackId) => void
+  onSound: (id: ChannelId) => void
 }
 
 export function StepMenu({ target, onClose, onSound }: Props) {

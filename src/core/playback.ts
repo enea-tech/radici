@@ -1,5 +1,6 @@
 // Il "quadro elettrico" del sequencer: chi suona, con che forza, quante volte.
-import type { DrumTrack, Project, Roll, TrackId } from './project'
+import { chordMidis } from './music'
+import { STEP_COUNT, allChannels, type Channel, type ChordRhythm, type Note, type Project, type Roll, type TrackId } from './project'
 
 export interface Hit {
   trackId: TrackId
@@ -11,10 +12,10 @@ export interface Hit {
 /** Forza del colpo → volume del campione (lineare) */
 export const VELOCITY_GAIN: Record<Hit['velocity'], number> = { 1: 0.35, 2: 0.65, 3: 1 }
 
-/** Il mute vince sempre; se qualcuno è in solo, suonano solo le tracce in solo */
-export function isAudible(project: Project, track: DrumTrack): boolean {
+/** Il mute vince sempre; se qualcuno è in solo (batteria o strumenti), suonano solo le tracce in solo */
+export function isAudible(project: Project, track: Channel): boolean {
   if (track.mute) return false
-  const anySolo = project.drums.tracks.some((t) => t.solo)
+  const anySolo = allChannels(project).some((t) => t.solo)
   return !anySolo || track.solo
 }
 
@@ -44,3 +45,34 @@ export function stepStart(n: number, stepSeconds: number, swing: number): number
 export function rollOffsets(roll: Roll, stepSeconds: number): number[] {
   return Array.from({ length: roll }, (_, i) => (i * stepSeconds) / roll)
 }
+
+/** Lo step dentro il giro di basso e accordi: il contatore del sequencer gira sempre, il giro si ripete */
+export const loopStep = (project: Project, step: number) => step % (project.bars * STEP_COUNT)
+
+/** La nota del basso che parte in questo step, se c'è */
+export const bassNoteAt = (project: Project, step: number): Note | undefined =>
+  project.bass.notes.find((n) => n.start === loopStep(project, step))
+
+export interface ChordHit {
+  /** le note dell'accordo, numeri MIDI */
+  midis: number[]
+  /** quanti step dura */
+  length: number
+}
+
+/** L'accordo che parte in questo step secondo il ritmo: 'x' colpisce, i '-' dopo lo tengono */
+export function chordHitAt(project: Project, step: number, rhythm: ChordRhythm): ChordHit | null {
+  const at = loopStep(project, step)
+  const s = at % STEP_COUNT
+  if (rhythm.pattern[s] !== 'x') return null
+  const slot = project.chords.slots[Math.floor(at / STEP_COUNT) * 2 + (s >= 8 ? 1 : 0)]
+  if (!slot) return null
+  let length = 1
+  // il colpo si ferma a metà battuta: lì può cambiare accordo
+  while (rhythm.pattern[s + length] === '-' && (s + length) % 8 !== 0) length++
+  return { midis: chordMidis(slot), length }
+}
+
+/** Quanto dura, in secondi, un tratto di step che parte dallo step n (contato dall'inizio), swing compreso */
+export const spanSeconds = (n: number, steps: number, stepSeconds: number, swing: number) =>
+  stepStart(n + steps, stepSeconds, swing) - stepStart(n, stepSeconds, swing)

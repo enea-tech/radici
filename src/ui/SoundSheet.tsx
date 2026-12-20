@@ -3,7 +3,9 @@ import { preview } from '../audio/beatPlayer'
 import { isAudible } from '../core/playback'
 import {
   DEFAULT_VOLUME,
-  getTrack,
+  getChannel,
+  INSTRUMENT_SETTINGS,
+  isInstrument,
   kitSettings,
   resetSound,
   setFilterType,
@@ -13,12 +15,12 @@ import {
   SETTING_LIMITS,
   toggleReverse,
   type NumericSetting,
+  type ChannelId,
   type SoundSettings,
-  type TrackId,
 } from '../core/project'
 import { attackSeconds, cutoffHz, lengthSeconds, releaseSeconds } from '../core/soundMath'
 import { findKit } from '../data/kits'
-import { SOUND_FAMILIES, soundsIn, TRACK_NAMES } from '../data/sounds'
+import { channelName, findInstrument, instrumentsFor, SOUND_FAMILIES, soundsIn } from '../data/sounds'
 import { useBeat } from '../state/useBeat'
 import { Manopola } from './Manopola'
 import { Sheet } from './Sheet'
@@ -81,6 +83,15 @@ const SEMPLICI: KnobDef[] = [
   { key: 'echo', label: 'Eco', passo: 5, testo: percento, aiuto: () => 'Ripete il suono a tempo col beat, come nel dub giamaicano.' },
 ]
 
+// basso e accordi suonano note: l'intonazione si sposta di un'ottava alla volta, così si resta in tonalità
+const OTTAVA: KnobDef = {
+  key: 'pitch',
+  label: 'Intonazione',
+  passo: 12,
+  testo: (v) => (v === 0 ? 'originale' : `${v > 0 ? '+' : '−'}${Math.abs(v)} semitoni`),
+  aiuto: () => "Sposta tutto lo strumento più in alto o più in basso. I tasti − e + saltano di un'ottava (12 semitoni) e restano in tonalità.",
+}
+
 // Le avanzate, come in FL Studio: per chi vuole scolpire il suono
 const AVANZATE: KnobDef[] = [
   {
@@ -113,23 +124,25 @@ const AVANZATE: KnobDef[] = [
   },
 ]
 
-export function SoundSheet({ id, onClose }: { id: TrackId | null; onClose: () => void }) {
+export function SoundSheet({ id, onClose }: { id: ChannelId | null; onClose: () => void }) {
   return (
-    <Sheet open={id !== null} title={id ? `Suono di ${TRACK_NAMES[id]}` : ''} onClose={onClose}>
+    <Sheet open={id !== null} title={id ? `Suono di ${channelName(id)}` : ''} onClose={onClose}>
       {id && <Scheda id={id} onClose={onClose} />}
     </Sheet>
   )
 }
 
-function Scheda({ id, onClose }: { id: TrackId; onClose: () => void }) {
-  const track = useBeat((s) => getTrack(s.project, id))
-  const audible = useBeat((s) => isAudible(s.project, getTrack(s.project, id)))
+function Scheda({ id, onClose }: { id: ChannelId; onClose: () => void }) {
+  const track = useBeat((s) => getChannel(s.project, id))
+  const audible = useBeat((s) => isAudible(s.project, getChannel(s.project, id)))
+  const strumento = isInstrument(id)
+  const semplici = strumento ? SEMPLICI.map((d) => (d.key === 'pitch' ? OTTAVA : d)) : SEMPLICI
   const kit = findKit(useBeat((s) => s.project.kit))
   const edit = useBeat((s) => s.edit)
   const [scelta, setScelta] = useState<KnobKey>('volume')
   const [avanzate, setAvanzate] = useState(false)
   const avanzateId = useId()
-  const base = kitSettings(kit, id)
+  const base = strumento ? INSTRUMENT_SETTINGS[id] : kitSettings(kit, id)
   const set = track.settings
 
   const valore = (k: KnobKey) => (k === 'volume' ? Math.round(track.volume * 100) : set[k])
@@ -158,7 +171,7 @@ function Scheda({ id, onClose }: { id: TrackId; onClose: () => void }) {
   )
 
   // il cursore grande con − e +: la regolazione precisa della manopola scelta
-  const def = [...SEMPLICI, ...AVANZATE].find((d) => d.key === scelta)!
+  const def = [...semplici, ...AVANZATE].find((d) => d.key === scelta)!
   const v = valore(scelta)
   const { min, max } = limiti(scelta)
   const dettaglio = (
@@ -200,24 +213,33 @@ function Scheda({ id, onClose }: { id: TrackId; onClose: () => void }) {
               void preview(id) // come in GarageBand: scegli un suono e lo senti
             }}
           >
-            {SOUND_FAMILIES.map((f) => (
-              <optgroup key={f.id} label={f.label}>
-                {soundsIn(f.id).map((s) => (
+            {strumento
+              ? instrumentsFor(id).map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.label}
                   </option>
+                ))
+              : SOUND_FAMILIES.map((f) => (
+                  <optgroup key={f.id} label={f.label}>
+                    {soundsIn(f.id).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
-              </optgroup>
-            ))}
           </select>
         </label>
         <button type="button" className="tasto-testo tasto-testo--pieno" onClick={() => void preview(id)}>
           Prova
         </button>
       </div>
+      {findInstrument(track.sound)?.samples && (
+        <p className="aiuto">Suono registrato: si scarica la prima volta che lo usi (serve internet), poi funziona anche offline.</p>
+      )}
       {!audible && <p className="aiuto aiuto--avviso">Ora questa traccia non si sente: è muta, oppure un'altra traccia è in solo.</p>}
 
-      {manopole(SEMPLICI)}
+      {manopole(semplici)}
       {!sceltaAvanzata && dettaglio}
 
       <button
@@ -247,14 +269,16 @@ function Scheda({ id, onClose }: { id: TrackId; onClose: () => void }) {
           <p className="aiuto">
             Il filtro decide cosa lascia passare il Tono: il passa-basso tiene i bassi, il passa-alto tiene gli acuti.
           </p>
-          <button
-            type="button"
-            className="tasto-testo tasto-scelta"
-            aria-pressed={set.reverse}
-            onClick={() => edit((p) => toggleReverse(p, id))}
-          >
-            Al contrario
-          </button>
+          {!strumento && (
+            <button
+              type="button"
+              className="tasto-testo tasto-scelta"
+              aria-pressed={set.reverse}
+              onClick={() => edit((p) => toggleReverse(p, id))}
+            >
+              Al contrario
+            </button>
+          )}
         </div>
       )}
 
@@ -262,7 +286,7 @@ function Scheda({ id, onClose }: { id: TrackId; onClose: () => void }) {
         <button
           type="button"
           className="tasto-testo"
-          aria-label={`Ripristina il suono del kit ${kit.name}`}
+          aria-label={strumento ? 'Ripristina il suono di partenza' : `Ripristina il suono del kit ${kit.name}`}
           onClick={() => edit((p) => resetSound(p, id, kit))}
         >
           Ripristina

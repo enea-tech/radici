@@ -7,7 +7,7 @@ import './tamburello.css'
 const SONAGLI = Array.from({ length: STEP_COUNT }, (_, i) => i)
 
 function Sonaglio({ step }: { step: number }) {
-  const acceso = useBeat((s) => s.playhead === step)
+  const acceso = useBeat((s) => s.playhead % STEP_COUNT === step)
   return <span className="sonaglio" data-acceso={acceso} style={{ '--i': step } as CSSProperties} />
 }
 

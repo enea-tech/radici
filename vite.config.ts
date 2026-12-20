@@ -22,8 +22,19 @@ export default defineConfig({
         orientation: 'any',
       },
       workbox: {
-        // Tutto quello che serve per funzionare offline, campioni audio compresi
+        // Tutto quello che serve per funzionare offline, campioni della batteria compresi
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,m4a}'],
+        // gli strumenti campionati (circa 3 MB) si salvano solo quando li usi la prima volta
+        runtimeCaching: [
+          {
+            urlPattern: /\/samples\/strumenti\/.*\.mp3$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'radici-strumenti',
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
       },
     }),
   ],

@@ -2,7 +2,7 @@
 // Quello che si legge passa sempre da parseProject: un dato rovinato non deve bloccare l'app.
 import type { Project } from '../core/project'
 import { parseProject } from '../core/projectFile'
-import { SOUND_IDS } from '../data/sounds'
+import { CATALOG } from '../data/sounds'
 
 export interface SavedBeat {
   id: string
@@ -57,7 +57,7 @@ function readBeat(raw: unknown): SavedBeat | null {
   const r = raw as Partial<SavedBeat> | undefined
   if (!r || typeof r.id !== 'string' || typeof r.updatedAt !== 'number') return null
   try {
-    return { id: r.id, updatedAt: r.updatedAt, project: parseProject(r.project, SOUND_IDS) }
+    return { id: r.id, updatedAt: r.updatedAt, project: parseProject(r.project, CATALOG) }
   } catch {
     return null
   }
@@ -89,7 +89,7 @@ export async function loadWork(): Promise<Work | null> {
   if (!raw) return null
   try {
     return {
-      project: parseProject(raw.project, SOUND_IDS),
+      project: parseProject(raw.project, CATALOG),
       savedId: typeof raw.savedId === 'string' ? raw.savedId : null,
       dirty: raw.dirty === true,
       grooveId: typeof raw.grooveId === 'string' ? raw.grooveId : '',

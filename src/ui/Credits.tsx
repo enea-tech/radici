@@ -1,4 +1,4 @@
-// Da dove vengono suoni, ritmi e programmi (vedi anche public/samples/tr808/CREDITI.txt)
+// Da dove vengono suoni, ritmi e programmi (vedi anche i CREDITI.txt in public/samples/)
 export function Credits() {
   return (
     <div className="crediti">
@@ -12,8 +12,27 @@ export function Credits() {
 
         . Bongo, darbuka e tamburello sono suoni generati dall'app.
       </p>
+      <h3>Basso e accordi</h3>
+      <p>
+        Basso elettrico e chitarra elettrica: campioni di{' '}
+        <a href="https://www.karoryfer.com/karoryfer-samples" target="_blank" rel="noreferrer">
+          Karoryfer Samples
+        </a>
+        , raccolti e ripuliti da Nicholaus P. Brosowsky in{' '}
+        <a href="https://github.com/nbrosowsky/tonejs-instruments" target="_blank" rel="noreferrer">
+          tonejs-instruments
+        </a>
+        , con licenza{' '}
+        <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">
+          CC BY 3.0
+        </a>
+        . Basso reggae, 808, piano elettrico e organo sono suoni generati dall'app.
+      </p>
       <h3>Ritmi</h3>
-      <p>I groove pronti sono scritti per Radici seguendo le regole di ogni genere, senza copiare canzoni.</p>
+      <p>
+        I groove pronti, i giri di accordi e le linee di basso sono scritti per Radici seguendo le regole di ogni genere,
+        senza copiare canzoni.
+      </p>
       <h3>Programmi</h3>
       <ul>
         <li>Tone.js (licenza MIT), il motore audio</li>

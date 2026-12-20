@@ -1,7 +1,7 @@
 // I file fuori dall'app: scaricare il progetto o il WAV e riaprire un progetto dal computer o dal telefono.
 import type { Project } from '../core/project'
 import { parseProject, ProjectFileError, projectToText } from '../core/projectFile'
-import { SOUND_IDS } from '../data/sounds'
+import { CATALOG } from '../data/sounds'
 
 /** Nome di file sicuro su Windows, Mac e iPhone: niente / \ : * ? " < > | */
 export function safeFileName(name: string): string {
@@ -77,5 +77,5 @@ export async function readProjectFile(file: File): Promise<Project> {
   } catch {
     throw new ProjectFileError('Questo file non è un beat di Radici.')
   }
-  return parseProject(data, SOUND_IDS)
+  return parseProject(data, CATALOG)
 }

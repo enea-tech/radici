@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isAudible, rollOffsets, stepLength, stepStart, whoPlays } from './playback'
+import { addNote, setBars, setChord } from './parts'
+import { bassNoteAt, chordHitAt, isAudible, loopStep, rollOffsets, spanSeconds, stepLength, stepStart, whoPlays } from './playback'
 import { createProject, getTrack, setRoll, setVelocity, toggleMute, toggleSolo, toggleStep } from './project'
 
 const conKickESnare = () => toggleStep(toggleStep(createProject(), 'kick', 0), 'snare', 0)
@@ -86,5 +87,40 @@ describe('stepStart', () => {
       }
     }
     expect(stepStart(16, 0.2, 50)).toBeCloseTo(3.2)
+  })
+})
+
+describe('basso e accordi nel tempo', () => {
+  const skank = { id: 'skank', name: 'Skank', description: '', pattern: '....x-......x-..' }
+  const lungo = { id: 'lungo', name: 'Lungo', description: '', pattern: 'x---------------' }
+
+  it('il solo del basso zittisce la batteria, il mute del basso no', () => {
+    const p = conKickESnare()
+    expect(whoPlays(toggleSolo(p, 'bass'), 0)).toEqual([])
+    expect(whoPlays(toggleMute(p, 'bass'), 0)).toHaveLength(2)
+    expect(isAudible(toggleSolo(p, 'bass'), toggleSolo(p, 'bass').bass)).toBe(true)
+  })
+
+  it('la nota parte nel suo step e il giro si ripete', () => {
+    const p = addNote(createProject(), { pitch: 'A1', start: 4, length: 2 })
+    expect(bassNoteAt(p, 4)?.pitch).toBe('A1')
+    expect(bassNoteAt(p, 5)).toBeUndefined()
+    expect(bassNoteAt(p, 20)?.pitch).toBe('A1') // seconda volta del giro da 1 battuta
+    expect(loopStep(setBars(p, 2), 20)).toBe(20)
+  })
+
+  it("l'accordo suona dove il ritmo dice 'x', per i '-' che seguono, e mai oltre metà battuta", () => {
+    const p = setChord(setChord(createProject(), 0, 'Am'), 1, 'F')
+    expect(chordHitAt(p, 4, skank)).toEqual({ midis: [57, 60, 64], length: 2 })
+    expect(chordHitAt(p, 12, skank)).toEqual({ midis: [53, 57, 60], length: 2 })
+    expect(chordHitAt(p, 5, skank)).toBeNull()
+    expect(chordHitAt(p, 0, lungo)).toEqual({ midis: [57, 60, 64], length: 8 })
+    expect(chordHitAt(setChord(p, 0, null), 4, skank)).toBeNull()
+  })
+
+  it('la durata in secondi segue lo swing', () => {
+    expect(spanSeconds(0, 4, 0.1, 0)).toBeCloseTo(0.4)
+    expect(spanSeconds(1, 1, 0.1, 60)).toBeCloseTo(0.06) // step dispari ritardato e accorciato
+    expect(spanSeconds(0, 2, 0.1, 60)).toBeCloseTo(0.2) // su due step lo swing si annulla
   })
 })

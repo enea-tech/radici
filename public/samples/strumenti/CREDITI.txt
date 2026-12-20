@@ -1,0 +1,13 @@
+Campioni degli strumenti usati da Radici
+
+Fonte: https://github.com/nbrosowsky/tonejs-instruments (cartella samples), di Nicholaus P. Brosowsky.
+Licenza dei campioni: Creative Commons Attribution 3.0 (CC BY 3.0), https://creativecommons.org/licenses/by/3.0/
+Secondo il file sample-source-info.txt del repository, i campioni di basso elettrico e chitarra elettrica
+vengono da Karoryfer Samples (https://www.karoryfer.com/karoryfer-samples). L'autore del repository li ha
+ripuliti (silenzio tagliato, volumi pareggiati, rumore tolto).
+
+File copiati senza modifiche (mp3), solo una parte delle note: Tone.Sampler ricava le altre spostando l'intonazione.
+  basso-elettrico/  E1 As1 E2 As2 E3 As3 E4        (dalla cartella bass-electric)
+  chitarra/         Ds3 Fs3 A3 C4 Ds4 Fs4 A4 C5 Ds5 (dalla cartella guitar-electric)
+
+Basso reggae, 808, piano elettrico e organo non sono campioni: li genera l'app con Tone.js.

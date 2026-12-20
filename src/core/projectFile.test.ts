@@ -1,16 +1,66 @@
 import { describe, expect, it } from 'vitest'
+import { addNote, applyProgression, setBars } from './parts'
 import { createProject, DEFAULT_SOUNDS, getTrack, setRoll, setSoundSetting, setTrackSound, toggleStep } from './project'
-import { parseProject, ProjectFileError, projectToText } from './projectFile'
+import { parseProject, ProjectFileError, projectToText, type Catalog } from './projectFile'
 
-const suoni = new Set([...Object.values(DEFAULT_SOUNDS), '808-kick-lunga', 'darbuka'])
-const leggi = (data: unknown) => parseProject(data, suoni)
+const catalogo: Catalog = {
+  drums: new Set([...Object.values(DEFAULT_SOUNDS), '808-kick-lunga', 'darbuka']),
+  bass: new Set(['basso-reggae', '808-glide']),
+  chords: new Set(['piano-elettrico', 'organo']),
+  rhythms: new Set(['skank', 'bubble']),
+}
+const leggi = (data: unknown) => parseProject(data, catalogo)
 const copia = (data: unknown) => JSON.parse(JSON.stringify(data))
 
 describe('parseProject', () => {
   it('rilegge un beat salvato identico', () => {
     let p = setSoundSetting(toggleStep(createProject(), 'kick', 0), 'kick', 'drive', 40)
     p = setTrackSound(setRoll(p, 'snare', 3, 3), 'perc', 'darbuka')
+    p = setTrackSound(setBars(p, 2), 'bass', '808-glide')
+    p = addNote(addNote(p, { pitch: 'A1', start: 0, length: 4 }), { pitch: 'C2', start: 20, length: 2, velocity: 2, glide: true })
+    p = applyProgression(p, { id: 'x', style: 'x', scales: ['minore'], degrees: '1 1 4 4', rhythm: 'bubble' })
     expect(leggi(JSON.parse(projectToText(p)))).toEqual(p)
+  })
+
+  it('aggiorna un beat della versione 2: basso e accordi vuoti, La minore, 1 battuta', () => {
+    const v2 = copia(createProject())
+    v2.schemaVersion = 2
+    for (const k of ['key', 'bars', 'bass', 'chords']) delete v2[k]
+    v2.drums.tracks[0].steps[4] = 2
+    const p = leggi(v2)
+    expect(p).toMatchObject({ schemaVersion: 3, key: { root: 'A', scale: 'minore' }, bars: 1 })
+    expect(p.bass).toEqual(createProject().bass)
+    expect(p.chords).toEqual(createProject().chords)
+    expect(getTrack(p, 'kick').steps[4]).toBe(2)
+  })
+
+  it('ripulisce basso e accordi rovinati senza buttare il resto', () => {
+    const f = copia(createProject())
+    f.key = { root: 'H', scale: 'blues' }
+    f.bars = 3
+    f.bass.sound = 'violino'
+    f.bass.notes = [
+      { pitch: 'A1', start: 0, length: 8, velocity: 9 },
+      { pitch: 'C2', start: 4, length: 2 }, // si sovrappone: la prima si accorcia
+      { pitch: 'Z9', start: 8, length: 1 }, // non è una nota
+      { pitch: 'C8', start: 9, length: 1 }, // troppo acuta per il basso
+      { pitch: 'E2', start: 15, length: 50 }, // va oltre il giro: si taglia
+      { pitch: 'E2', start: 99, length: 1 }, // fuori dal giro
+      'nota',
+    ]
+    f.chords.slots = ['Am', 'boh', 'F']
+    f.chords.rhythm = 'valzer'
+    const p = leggi(f)
+    expect(p.key).toEqual({ root: 'A', scale: 'minore' })
+    expect(p.bars).toBe(1)
+    expect(p.bass.sound).toBe('basso-reggae')
+    expect(p.bass.notes).toEqual([
+      { pitch: 'A1', start: 0, length: 4, velocity: 3, glide: false },
+      { pitch: 'C2', start: 4, length: 2, velocity: 3, glide: false },
+      { pitch: 'E2', start: 15, length: 1, velocity: 3, glide: false },
+    ])
+    expect(p.chords.slots).toEqual(['Am', null])
+    expect(p.chords.rhythm).toBe('skank')
   })
 
   it('aggiorna un beat della versione 1: manopole neutre e kit di base', () => {
@@ -20,7 +70,7 @@ describe('parseProject', () => {
     for (const t of v1.drums.tracks) delete t.settings
     v1.drums.tracks[0].steps[0] = 3
     const p = leggi(v1)
-    expect(p.schemaVersion).toBe(2)
+    expect(p.schemaVersion).toBe(3)
     expect(p.kit).toBe('808')
     expect(getTrack(p, 'kick').settings.tone).toBe(100)
     expect(getTrack(p, 'kick').steps[0]).toBe(3)
@@ -59,7 +109,7 @@ describe('parseProject', () => {
     [null, 'non è un beat di Radici'],
     [{ ciao: 1 }, 'non è un beat di Radici'],
     [{ schemaVersion: 1, drums: { tracks: [{ id: 'chitarra' }] } }, 'non è un beat di Radici'],
-    [{ ...copia(createProject()), schemaVersion: 3 }, 'versione più nuova'],
+    [{ ...copia(createProject()), schemaVersion: 4 }, 'versione più nuova'],
   ])('rifiuta con un messaggio chiaro: %j', (data, messaggio) => {
     expect(() => leggi(data)).toThrow(ProjectFileError)
     expect(() => leggi(data)).toThrow(messaggio)
