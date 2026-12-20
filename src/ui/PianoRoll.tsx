@@ -1,13 +1,15 @@
-// Il piano roll del basso: le righe sono le note (in alto le acute), le colonne gli step della battuta.
-import { memo, useCallback, useId, useState } from 'react'
+// Il piano roll di basso e melodia: le righe sono le note (in alto le acute), le colonne gli step della battuta.
+import { memo, useCallback, useEffect, useId, useState } from 'react'
 import { previewNotes } from '../audio/beatPlayer'
-import { bassBase, italianPc, midiToNote, mod12, rootPc, scalePcs, spokenPc } from '../core/music'
-import { addNote, bassFromChords, midiOf, noteAt, removeNote, setNoteOptions } from '../core/parts'
-import { STEP_COUNT, type Note, type Velocity } from '../core/project'
+import { setMidiTarget } from '../audio/midi'
+import { italianPc, midiToNote, mod12, rootPc, scalePcs, spokenPc } from '../core/music'
+import { addNote, bassFromChords, midiOf, noteAt, removeNote, setNoteOptions, trackBase } from '../core/parts'
+import { STEP_COUNT, type Note, type NoteTrackId, type Velocity } from '../core/project'
 import { BASS_LINES } from '../data/parts'
 import { findInstrument, soundLabel, VELOCITY_NAMES } from '../data/sounds'
 import { useBeat } from '../state/useBeat'
 import { Sheet } from './Sheet'
+import { MidiField, Tastiera } from './Tastiera'
 import { TonalitaField } from './TonalitaField'
 import { useLongPress } from './useLongPress'
 
@@ -15,8 +17,14 @@ const DURATE = [1, 2, 4, 8] as const
 const FORZE = [3, 2, 1] as const
 const STEPS = Array.from({ length: STEP_COUNT }, (_, i) => i)
 
+const TESTI: Record<NoteTrackId, { nome: string; del: string; classe: string }> = {
+  bass: { nome: 'Basso', del: 'del basso', classe: 'pannello-basso' },
+  lead: { nome: 'Melodia', del: 'della melodia', classe: 'pannello-melodia' },
+}
+
 interface Props {
-  /** false quando la vista Basso non si vede: le caselle non seguono lo step che suona */
+  track: NoteTrackId
+  /** false quando la vista non si vede: le caselle non seguono lo step che suona */
   attivo: boolean
   /** su iPhone in verticale si vedono 8 step alla volta */
   page: 0 | 1
@@ -30,23 +38,33 @@ interface Props {
 
 type Tap = (midi: number, step: number, long: boolean) => void
 
-export function PianoRoll({ attivo, page, bar, onBar, onMenu, onSound }: Props) {
+export function PianoRoll({ track, attivo, page, bar, onBar, onMenu, onSound }: Props) {
   const [durata, setDurata] = useState<number>(2)
   const [blocco, setBlocco] = useState(true)
   const [sceglie, setSceglie] = useState(false)
+  const [tastiera, setTastiera] = useState(false)
   const [menu, setMenu] = useState<number | null>(null)
   const [linea, setLinea] = useState(BASS_LINES[0].id)
   const key = useBeat((s) => s.project.key)
   const bars = useBeat((s) => s.project.bars)
-  const sound = useBeat((s) => s.project.bass.sound)
+  const sound = useBeat((s) => s.project[track].sound)
   // le altezze delle note già scritte: le loro righe restano visibili anche fuori scala o fuori dalle due ottave
-  const usate = useBeat((s) => [...new Set(s.project.bass.notes.map(midiOf))].join(','))
-  const notaMenu = useBeat((s) => (menu === null ? undefined : s.project.bass.notes.find((n) => n.start === menu)))
+  const usate = useBeat((s) => [...new Set(s.project[track].notes.map(midiOf))].join(','))
+  const notaMenu = useBeat((s) => (menu === null ? undefined : s.project[track].notes.find((n) => n.start === menu)))
   const edit = useBeat((s) => s.edit)
+  const titoloId = useId()
   const durataId = useId()
   const battutaId = useId()
+  const testi = TESTI[track]
 
-  const base = bassBase(key.root)
+  // la tastiera MIDI suona la traccia che si sta guardando; nelle altre viste tace
+  useEffect(() => {
+    if (!attivo) return
+    setMidiTarget(track)
+    return () => setMidiTarget(null)
+  }, [attivo, track])
+
+  const base = trackBase(key, track)
   const pcs = scalePcs(key)
   const altezze = usate ? usate.split(',').map(Number) : []
   const alta = Math.max(base + 24, ...altezze)
@@ -64,19 +82,19 @@ export function PianoRoll({ attivo, page, bar, onBar, onMenu, onSound }: Props) 
   // stabile finché non cambiano durata o modo: le righe (memo) non si ridisegnano a ogni cambio di pagina
   const tocca = useCallback<Tap>((midi, step, long) => {
     const { project } = useBeat.getState()
-    const nota = noteAt(project, step)
+    const nota = noteAt(project, step, track)
     if (nota && midiOf(nota) === midi) {
       // un tocco sulla coda della nota apre il menu: toglierla per sbaglio, senza Annulla, sarebbe un peccato
       if (long || sceglie || nota.start !== step) apri(nota.start)
-      else edit((p) => removeNote(p, nota.start))
+      else edit((p) => removeNote(p, nota.start, track))
       return
     }
     // stessa partenza, altra riga: si corregge l'altezza tenendo forza, durata e glide
     const nuova = nota?.start === step ? { ...nota, pitch: midiToNote(midi) } : { pitch: midiToNote(midi), start: step, length: durata }
-    edit((p) => addNote(p, nuova))
-    void previewNotes('bass', [midi], 0.3)
+    edit((p) => addNote(p, nuova, track))
+    void previewNotes(track, [midi], 0.3)
     if (long) apri(step)
-  }, [durata, sceglie, edit, apri])
+  }, [track, durata, sceglie, edit, apri])
 
   function scriviBasso() {
     const { project } = useBeat.getState()
@@ -86,33 +104,37 @@ export function PianoRoll({ attivo, page, bar, onBar, onMenu, onSound }: Props) 
   }
 
   return (
-    <section className="pannello-basso" aria-labelledby="basso-titolo">
+    <section className={`pannello-note ${testi.classe}`} aria-labelledby={titoloId}>
       <div className="pannello__testa">
-        <h2 id="basso-titolo" className="pannello__titolo">
-          Basso
+        <h2 id={titoloId} className="pannello__titolo">
+          {testi.nome}
         </h2>
-        <button type="button" className="tasto-testo" aria-label={`Suono del basso: ${soundLabel(sound)}`} onClick={onSound}>
+        <button type="button" className="tasto-testo" aria-label={`Suono ${testi.del}: ${soundLabel(sound)}`} onClick={onSound}>
           {soundLabel(sound)}
         </button>
       </div>
       <TonalitaField />
 
-      <div className="basso__auto">
-        <label className="campo">
-          <span className="campo__nome">Linea</span>
-          <select value={linea} onChange={(e) => setLinea(e.target.value)}>
-            {BASS_LINES.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="button" className="tasto-testo tasto-testo--pieno" onClick={scriviBasso}>
-          Basso dagli accordi
-        </button>
-      </div>
-      <p className="aiuto">Scrive una linea di basso che segue gli accordi: poi la cambi nota per nota.</p>
+      {track === 'bass' && (
+        <>
+          <div className="basso__auto">
+            <label className="campo">
+              <span className="campo__nome">Linea</span>
+              <select value={linea} onChange={(e) => setLinea(e.target.value)}>
+                {BASS_LINES.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" className="tasto-testo tasto-testo--pieno" onClick={scriviBasso}>
+              Basso dagli accordi
+            </button>
+          </div>
+          <p className="aiuto">Scrive una linea di basso che segue gli accordi: poi la cambi nota per nota.</p>
+        </>
+      )}
 
       <div className="basso__comandi">
         <div className="basso__gruppo">
@@ -130,6 +152,9 @@ export function PianoRoll({ attivo, page, bar, onBar, onMenu, onSound }: Props) 
         <button type="button" className="tasto-testo tasto-scelta" aria-pressed={blocco} onClick={() => setBlocco((b) => !b)}>
           Blocco scala
         </button>
+        <button type="button" className="tasto-testo tasto-scelta" aria-pressed={tastiera} onClick={() => setTastiera((t) => !t)}>
+          Tastiera
+        </button>
         {bars > 1 && (
           <div className="basso__gruppo">
             <span className="campo__nome" id={battutaId}>
@@ -146,7 +171,7 @@ export function PianoRoll({ attivo, page, bar, onBar, onMenu, onSound }: Props) 
         )}
       </div>
 
-      <div className="roll" data-pagina={page} role="group" aria-label={`Note del basso, battuta ${bar + 1}`}>
+      <div className="roll" data-pagina={page} role="group" aria-label={`Note ${testi.del}, battuta ${bar + 1}`}>
         {righe.map((midi) => (
           <Riga
             key={midi}
@@ -156,6 +181,7 @@ export function PianoRoll({ attivo, page, bar, onBar, onMenu, onSound }: Props) 
             casa={mod12(midi) === rootPc(key.root)}
             fuori={!pcs.includes(mod12(midi))}
             bar={bar}
+            track={track}
             attivo={attivo}
             onTap={tocca}
           />
@@ -165,11 +191,18 @@ export function PianoRoll({ attivo, page, bar, onBar, onMenu, onSound }: Props) 
       <p className="aiuto">
         {sceglie
           ? 'Ora un tocco su una nota apre forza, durata e glide.'
-          : 'Tocca una casella per mettere una nota (con la durata scelta sopra), toccala di nuovo per toglierla. Tienila premuta per forza, durata e glide (la nota scivola nella successiva, come il basso 808). Il basso suona una nota alla volta: una nota nuova accorcia quella prima. Blocco scala mostra solo le note che stanno bene nella tonalità.'}
+          : `Tocca una casella per mettere una nota (con la durata scelta sopra), toccala di nuovo per toglierla. Tienila premuta per forza, durata e glide (la nota scivola nella successiva, come il basso 808). ${testi.nome === 'Basso' ? 'Il basso suona' : 'La melodia suona'} una nota alla volta: una nota nuova accorcia quella prima. Blocco scala mostra solo le note che stanno bene nella tonalità.`}
       </p>
       <button type="button" className="tasto-testo tasto-scelta" aria-pressed={sceglie} onClick={() => setSceglie((v) => !v)}>
         Scegli forza e glide
       </button>
+      {tastiera && (
+        <p className="aiuto">
+          Tieni premuto un tasto: la nota suona finché non alzi il dito (dalla tastiera del computer: tieni premuto Spazio o Invio). Con Registra acceso il beat parte e quello che suoni si scrive qui sopra, agganciato al sedicesimo più vicino; il giro gira e ogni passaggio aggiunge note. Una nota suonata sopra un'altra la sostituisce.
+        </p>
+      )}
+      <MidiField />
+      {tastiera && <Tastiera track={track} blocco={blocco} />}
 
       <Sheet
         open={notaMenu !== undefined}
@@ -180,7 +213,7 @@ export function PianoRoll({ attivo, page, bar, onBar, onMenu, onSound }: Props) 
         }
         onClose={() => apri(null)}
       >
-        {notaMenu && <MenuNota start={notaMenu.start} glideOk={Boolean(findInstrument(sound)?.synth)} onClose={() => apri(null)} />}
+        {notaMenu && <MenuNota track={track} start={notaMenu.start} glideOk={Boolean(findInstrument(sound)?.synth)} onClose={() => apri(null)} />}
       </Sheet>
     </section>
   )
@@ -197,27 +230,37 @@ interface RigaProps {
   casa: boolean
   fuori: boolean
   bar: number
+  track: NoteTrackId
   attivo: boolean
   onTap: Tap
 }
 
-const Riga = memo(function Riga({ midi, nome, parlato, casa, fuori, bar, attivo, onTap }: RigaProps) {
+const Riga = memo(function Riga({ midi, nome, parlato, casa, fuori, bar, track, attivo, onTap }: RigaProps) {
   return (
     <div className="roll__riga" data-casa={casa || undefined} data-fuori={fuori || undefined}>
       <span className="roll__nome" aria-hidden="true">
         {nome}
       </span>
       {STEPS.map((i) => (
-        <Cella key={i} midi={midi} nome={parlato} step={bar * STEP_COUNT + i} attivo={attivo} onTap={onTap} />
+        <Cella key={i} midi={midi} nome={parlato} step={bar * STEP_COUNT + i} track={track} attivo={attivo} onTap={onTap} />
       ))}
     </div>
   )
 })
 
-function Cella({ midi, nome, step, attivo, onTap }: { midi: number; nome: string; step: number; attivo: boolean; onTap: Tap }) {
+interface CellaProps {
+  midi: number
+  nome: string
+  step: number
+  track: NoteTrackId
+  attivo: boolean
+  onTap: Tap
+}
+
+function Cella({ midi, nome, step, track, attivo, onTap }: CellaProps) {
   // una stringa sola: la cella si ridisegna solo se cambia la sua nota
   const stato = useBeat((s) => {
-    const n = noteAt(s.project, step)
+    const n = noteAt(s.project, step, track)
     if (!n || midiOf(n) !== midi) return ''
     return `${n.start === step ? 'inizio' : 'dentro'} ${n.velocity} ${n.glide ? 'glide' : ''}`
   })
@@ -262,11 +305,11 @@ function Cella({ midi, nome, step, attivo, onTap }: { midi: number; nome: string
   )
 }
 
-function MenuNota({ start, glideOk, onClose }: { start: number; glideOk: boolean; onClose: () => void }) {
-  const nota = useBeat((s) => s.project.bass.notes.find((n) => n.start === start))
+function MenuNota({ track, start, glideOk, onClose }: { track: NoteTrackId; start: number; glideOk: boolean; onClose: () => void }) {
+  const nota = useBeat((s) => s.project[track].notes.find((n) => n.start === start))
   const edit = useBeat((s) => s.edit)
   if (!nota) return null
-  const cambia = (options: Partial<Note>) => edit((p) => addNote(p, { ...nota, ...options }))
+  const cambia = (options: Partial<Note>) => edit((p) => addNote(p, { ...nota, ...options }, track))
 
   return (
     <>
@@ -274,7 +317,7 @@ function MenuNota({ start, glideOk, onClose }: { start: number; glideOk: boolean
         <legend>Forza</legend>
         <div className="scelta__opzioni">
           {FORZE.map((v) => (
-            <button key={v} type="button" aria-pressed={nota.velocity === v} onClick={() => edit((p) => setNoteOptions(p, start, { velocity: v }))}>
+            <button key={v} type="button" aria-pressed={nota.velocity === v} onClick={() => edit((p) => setNoteOptions(p, start, { velocity: v }, track))}>
               {VELOCITY_NAMES[v]}
             </button>
           ))}
@@ -294,21 +337,21 @@ function MenuNota({ start, glideOk, onClose }: { start: number; glideOk: boolean
         type="button"
         className="tasto-testo tasto-scelta tasto-largo"
         aria-pressed={nota.glide}
-        onClick={() => edit((p) => setNoteOptions(p, start, { glide: !nota.glide }))}
+        onClick={() => edit((p) => setNoteOptions(p, start, { glide: !nota.glide }, track))}
       >
         Glide
       </button>
       <p className="aiuto">
         {glideOk
           ? 'La nota scivola da quella prima invece di ripartire, come il basso 808 della trap. Funziona se la nota prima finisce dove parte questa.'
-          : 'Il glide si sente solo coi suoni sintetizzati: Basso reggae e 808.'}
+          : 'Il glide si sente solo coi suoni sintetizzati: Basso reggae, 808 e Synth lead.'}
       </p>
       <div className="foglio__azioni">
         <button
           type="button"
           className="tasto-testo"
           onClick={() => {
-            edit((p) => removeNote(p, start))
+            edit((p) => removeNote(p, start, track))
             onClose()
           }}
         >

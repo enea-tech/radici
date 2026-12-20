@@ -39,7 +39,7 @@ const kitProva: Kit = {
 describe('createProject', () => {
   it('crea un beat vuoto, versione 3, 90 BPM, 8 tracce da 16 step, manopole neutre', () => {
     const p = createProject()
-    expect(p.schemaVersion).toBe(3)
+    expect(p.schemaVersion).toBe(4)
     expect(p.kit).toBe('808')
     expect(p.bpm).toBe(90)
     expect(p.swing).toBe(0)

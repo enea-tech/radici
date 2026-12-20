@@ -17,6 +17,8 @@ interface BeatState {
   audio: AudioStatus
   /** step che si sente adesso, -1 da fermo */
   playhead: number
+  /** il tasto Registra: quello che si suona sulla tastiera finisce nel piano roll */
+  recording: boolean
   /** ogni modifica passa da una funzione di src/core */
   edit: (change: (p: Project) => Project) => void
   chooseGroove: (id: string) => void
@@ -41,6 +43,7 @@ export const useBeat = create<BeatState>()((set, get) => ({
   dirty: false,
   audio: 'spento',
   playhead: -1,
+  recording: false,
   edit: (change) => set((s) => ({ project: change(s.project), dirty: true })),
   chooseGroove: (id) => {
     const groove = GROOVES.find((g) => g.id === id)

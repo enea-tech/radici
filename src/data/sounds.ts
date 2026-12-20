@@ -59,7 +59,7 @@ export interface Instrument {
   track: InstrumentId
   label: string
   /** suono generato con Tone.js */
-  synth?: 'reggae' | '808' | 'rhodes' | 'organo'
+  synth?: 'reggae' | '808' | 'rhodes' | 'organo' | 'lead'
   /** campioni in public/samples/strumenti/<folder>/: "As1" = file As1.mp3, nota La#1 */
   samples?: { folder: string; files: string[] }
 }
@@ -82,6 +82,25 @@ export const INSTRUMENTS: Instrument[] = [
     label: 'Chitarra (per lo skank)',
     samples: { folder: 'chitarra', files: ['Ds3', 'Fs3', 'A3', 'C4', 'Ds4', 'Fs4', 'A4', 'C5', 'Ds5'] },
   },
+  { id: 'synth-lead', track: 'lead', label: 'Synth lead (col glide)', synth: 'lead' },
+  {
+    id: 'tromba',
+    track: 'lead',
+    label: 'Tromba',
+    samples: { folder: 'tromba', files: ['F3', 'A3', 'C4', 'Ds4', 'G4', 'As4', 'D5', 'F5', 'A5'] },
+  },
+  {
+    id: 'sax',
+    track: 'lead',
+    label: 'Sax',
+    samples: { folder: 'sax', files: ['D3', 'Fs3', 'As3', 'D4', 'Fs4', 'As4', 'D5', 'Fs5'] },
+  },
+  {
+    id: 'trombone',
+    track: 'lead',
+    label: 'Trombone',
+    samples: { folder: 'trombone', files: ['Gs2', 'C3', 'Ds3', 'Gs3', 'As3', 'D4'] },
+  },
 ]
 
 export const instrumentsFor = (track: InstrumentId) => INSTRUMENTS.filter((i) => i.track === track)
@@ -94,6 +113,7 @@ export const CATALOG: Catalog = {
   drums: SOUND_IDS,
   bass: new Set(instrumentsFor('bass').map((i) => i.id)),
   chords: new Set(instrumentsFor('chords').map((i) => i.id)),
+  lead: new Set(instrumentsFor('lead').map((i) => i.id)),
   rhythms: new Set(CHORD_RHYTHMS.map((r) => r.id)),
 }
 
@@ -108,7 +128,7 @@ export const TRACK_NAMES: Record<TrackId, string> = {
   perc: 'Percussione',
 }
 
-export const INSTRUMENT_NAMES: Record<InstrumentId, string> = { bass: 'Basso', chords: 'Accordi' }
+export const INSTRUMENT_NAMES: Record<InstrumentId, string> = { bass: 'Basso', chords: 'Accordi', lead: 'Melodia' }
 
 /** Nome della forza del colpo (indice = 0-3, come negli step) */
 export const VELOCITY_NAMES = ['spento', 'piano', 'medio', 'forte'] as const

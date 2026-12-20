@@ -83,7 +83,7 @@ const SEMPLICI: KnobDef[] = [
   { key: 'echo', label: 'Eco', passo: 5, testo: percento, aiuto: () => 'Ripete il suono a tempo col beat, come nel dub giamaicano.' },
 ]
 
-// basso e accordi suonano note: l'intonazione si sposta di un'ottava alla volta, così si resta in tonalità
+// gli strumenti suonano note: l'intonazione si sposta di un'ottava alla volta, così si resta in tonalità
 const OTTAVA: KnobDef = {
   key: 'pitch',
   label: 'Intonazione',

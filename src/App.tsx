@@ -61,11 +61,12 @@ function NotaGroove({ sceglie, onSceglie }: NotaProps) {
   )
 }
 
-type Vista = 'batteria' | 'basso' | 'accordi' | 'mixer'
+type Vista = 'batteria' | 'basso' | 'accordi' | 'melodia' | 'mixer'
 const VISTE: { id: Vista; nome: string }[] = [
   { id: 'batteria', nome: 'Batteria' },
   { id: 'basso', nome: 'Basso' },
   { id: 'accordi', nome: 'Accordi' },
+  { id: 'melodia', nome: 'Melodia' },
   { id: 'mixer', nome: 'Mixer' },
 ]
 
@@ -88,7 +89,7 @@ export default function App() {
   let battutaVista = Math.min(segui && battutaSuono !== null ? battutaSuono : battuta, bars - 1)
   // col menu aperto la pagina resta ferma: alla chiusura lo step di partenza deve essere ancora visibile
   if (menu) paginaVista = menu.step < 8 ? 0 : 1
-  if (notaMenu !== null && vista === 'basso') {
+  if (notaMenu !== null && (vista === 'basso' || vista === 'melodia')) {
     paginaVista = notaMenu % STEP_COUNT < 8 ? 0 : 1
     battutaVista = Math.floor(notaMenu / STEP_COUNT)
   }
@@ -158,9 +159,24 @@ export default function App() {
           <NotaGroove sceglie={sceglie} onSceglie={() => setSceglie((v) => !v)} />
         </section>
         <PianoRoll
+          track="bass"
           attivo={vista === 'basso'}
-          page={paginaVista} bar={battutaVista} onBar={scegliBattuta} onMenu={setNotaMenu} onSound={() => setSuono('bass')} />
+          page={paginaVista}
+          bar={battutaVista}
+          onBar={scegliBattuta}
+          onMenu={setNotaMenu}
+          onSound={() => setSuono('bass')}
+        />
         <Accordi onSound={() => setSuono('chords')} />
+        <PianoRoll
+          track="lead"
+          attivo={vista === 'melodia'}
+          page={paginaVista}
+          bar={battutaVista}
+          onBar={scegliBattuta}
+          onMenu={setNotaMenu}
+          onSound={() => setSuono('lead')}
+        />
         <Mixer onSound={apriSuono} />
       </main>
 

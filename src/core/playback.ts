@@ -1,6 +1,6 @@
 // Il "quadro elettrico" del sequencer: chi suona, con che forza, quante volte.
 import { chordMidis } from './music'
-import { STEP_COUNT, allChannels, type Channel, type ChordRhythm, type Note, type Project, type Roll, type TrackId } from './project'
+import { STEP_COUNT, allChannels, type Channel, type ChordRhythm, type Note, type NoteTrackId, type Project, type Roll, type TrackId } from './project'
 
 export interface Hit {
   trackId: TrackId
@@ -49,9 +49,9 @@ export function rollOffsets(roll: Roll, stepSeconds: number): number[] {
 /** Lo step dentro il giro di basso e accordi: il contatore del sequencer gira sempre, il giro si ripete */
 export const loopStep = (project: Project, step: number) => step % (project.bars * STEP_COUNT)
 
-/** La nota del basso che parte in questo step, se c'è */
-export const bassNoteAt = (project: Project, step: number): Note | undefined =>
-  project.bass.notes.find((n) => n.start === loopStep(project, step))
+/** La nota del basso o della melodia che parte in questo step, se c'è */
+export const noteStartAt = (project: Project, step: number, track: NoteTrackId): Note | undefined =>
+  project[track].notes.find((n) => n.start === loopStep(project, step))
 
 export interface ChordHit {
   /** le note dell'accordo, numeri MIDI */

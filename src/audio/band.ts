@@ -1,7 +1,7 @@
-// La band: batteria, basso e accordi sullo stesso mixer. La stessa per il beat dal vivo e per l'export,
+// La band: batteria, basso, accordi e melodia sullo stesso mixer. La stessa per il beat dal vivo e per l'export,
 // così il WAV suona come l'app.
-import { midiOf } from '../core/parts'
-import { bassNoteAt, chordHitAt, isAudible, spanSeconds, VELOCITY_GAIN } from '../core/playback'
+import { midiOf, NOTE_TRACKS } from '../core/parts'
+import { chordHitAt, noteStartAt, isAudible, spanSeconds, VELOCITY_GAIN } from '../core/playback'
 import { STEP_COUNT, type Project } from '../core/project'
 import { sixteenthSeconds } from '../core/soundMath'
 import { findRhythm } from '../data/parts'
@@ -17,6 +17,7 @@ export interface Band {
   drums: DrumKit
   bass: InstrumentTrack
   chords: InstrumentTrack
+  lead: InstrumentTrack
   update(project: Project, ramp?: number): void
   releaseAll(time: number): void
   dispose(): void
@@ -28,24 +29,24 @@ export async function createBand(bank: SampleBank): Promise<Band> {
   const drums = createDrumKit(bank, mixer)
   const bass = createInstrumentTrack('bass', mixer)
   const chords = createInstrumentTrack('chords', mixer)
+  const lead = createInstrumentTrack('lead', mixer)
+  const instruments = [bass, chords, lead]
   return {
     drums,
     bass,
     chords,
+    lead,
     update(project, ramp = 0) {
       drums.update(project, ramp)
-      bass.update(project, ramp)
-      chords.update(project, ramp)
+      for (const i of instruments) i.update(project, ramp)
       mixer.setTempo(project.bpm, ramp)
     },
     releaseAll(time) {
-      bass.releaseAll(time)
-      chords.releaseAll(time)
+      for (const i of instruments) i.releaseAll(time)
     },
     dispose() {
       drums.dispose()
-      bass.dispose()
-      chords.dispose()
+      for (const i of instruments) i.dispose()
       mixer.dispose()
     },
   }
@@ -64,10 +65,12 @@ function safely(play: () => void) {
 export function playStep(band: Band, project: Project, n: number, time: number) {
   playDrums(band.drums, project, n % STEP_COUNT, time)
   const sixteenth = sixteenthSeconds(project.bpm)
-  const note = bassNoteAt(project, n)
-  if (note && isAudible(project, project.bass)) {
-    const seconds = spanSeconds(n, note.length, sixteenth, project.swing)
-    safely(() => band.bass.play([midiOf(note)], time, seconds, VELOCITY_GAIN[note.velocity], note.glide))
+  for (const id of NOTE_TRACKS) {
+    const note = noteStartAt(project, n, id)
+    if (note && isAudible(project, project[id])) {
+      const seconds = spanSeconds(n, note.length, sixteenth, project.swing)
+      safely(() => band[id].play([midiOf(note)], time, seconds, VELOCITY_GAIN[note.velocity], note.glide))
+    }
   }
   const hit = chordHitAt(project, n, findRhythm(project.chords.rhythm))
   if (hit && isAudible(project, project.chords)) {

@@ -21,11 +21,12 @@ import {
   STEP_COUNT,
   TRACK_IDS,
   type Bars,
-  type BassTrack,
   type Channel,
   type ChordTrack,
   type DrumTrack,
   type InstrumentId,
+  type NoteTrack,
+  type NoteTrackId,
   type NumericSetting,
   type Project,
   type Roll,
@@ -39,6 +40,7 @@ export interface Catalog {
   drums: ReadonlySet<string>
   bass: ReadonlySet<string>
   chords: ReadonlySet<string>
+  lead: ReadonlySet<string>
   rhythms: ReadonlySet<string>
 }
 
@@ -97,19 +99,19 @@ const instrument = (v: unknown, id: InstrumentId, known: ReadonlySet<string>) =>
   isObject(v) ? readChannel(v, INSTRUMENT_SOUNDS[id], known) : emptyChannel(id)
 
 /** Le note passano da addNote, una alla volta: così valgono le stesse regole di quando le metti a mano */
-function readBass(v: unknown, project: Project, known: ReadonlySet<string>): BassTrack {
+function readNotes(v: unknown, project: Project, track: NoteTrackId, known: ReadonlySet<string>): NoteTrack {
   const raw = isObject(v) ? v : {}
-  let withNotes: Project = { ...project, bass: { ...instrument(v, 'bass', known), notes: [] } }
+  let withNotes: Project = { ...project, [track]: { ...instrument(v, track, known), notes: [] } }
   for (const n of Array.isArray(raw.notes) ? raw.notes.filter(isObject) : []) {
     const velocity = clamp(Math.round(num(n.velocity, 3)), 1, 3) as 1 | 2 | 3
     const note = { pitch: String(n.pitch), start: num(n.start, -1), length: num(n.length, 1), velocity, glide: n.glide === true }
     try {
-      withNotes = addNote(withNotes, note)
+      withNotes = addNote(withNotes, note, track)
     } catch {
       // una nota fuori portata o fuori dal giro si scarta: le altre restano
     }
   }
-  return withNotes.bass
+  return withNotes[track]
 }
 
 function readChords(v: unknown, bars: Bars, catalog: Catalog): ChordTrack {
@@ -126,7 +128,7 @@ function readChords(v: unknown, bars: Bars, catalog: Catalog): ChordTrack {
  * Trasforma quello che arriva da fuori in un progetto valido della versione attuale.
  * La forma deve essere giusta; i numeri fuori misura tornano nei limiti e i suoni
  * sconosciuti diventano quelli di base. I file della versione 1 (Fase 1) partono con le manopole neutre,
- * quelli della 1 e della 2 con basso e accordi vuoti in La minore.
+ * quelli della 1 e della 2 con basso e accordi vuoti in La minore, quelli fino alla 3 senza melodia.
  */
 export function parseProject(data: unknown, catalog: Catalog): Project {
   if (!isObject(data) || !isObject(data.drums) || !Array.isArray(data.drums.tracks)) throw new ProjectFileError(NON_RADICI)
@@ -148,7 +150,12 @@ export function parseProject(data: unknown, catalog: Catalog): Project {
   const kit = typeof data.kit === 'string' ? data.kit : base.kit
   const bars = BAR_OPTIONS.find((b) => b === data.bars) ?? 1
   const project: Project = { ...base, name, kit, key: readKey(data.key), bars, drums: { steps: STEP_COUNT, tracks } }
-  const full: Project = { ...project, bass: readBass(data.bass, project, catalog.bass), chords: readChords(data.chords, bars, catalog) }
+  const full: Project = {
+    ...project,
+    bass: readNotes(data.bass, project, 'bass', catalog.bass),
+    chords: readChords(data.chords, bars, catalog),
+    lead: readNotes(data.lead, project, 'lead', catalog.lead),
+  }
   return setSwing(setBpm(full, num(data.bpm, BPM_DEFAULT)), num(data.swing, 0))
 }
 

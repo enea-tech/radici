@@ -2,7 +2,7 @@
 // Ogni funzione restituisce un progetto nuovo e non tocca quello vecchio.
 import type { Key, ScaleId } from './music'
 
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
 export const STEP_COUNT = 16
 export const BPM_MIN = 60
 export const BPM_MAX = 160
@@ -91,14 +91,16 @@ export interface DrumTrack extends Channel {
 }
 
 /** Le tracce suonate (non batteria) */
-export const INSTRUMENT_IDS = ['bass', 'chords'] as const
+export const INSTRUMENT_IDS = ['bass', 'chords', 'lead'] as const
 export type InstrumentId = (typeof INSTRUMENT_IDS)[number]
+/** Le tracce a note singole, scritte nel piano roll: basso e melodia */
+export type NoteTrackId = 'bass' | 'lead'
 /** Una traccia qualsiasi: della batteria o uno strumento */
 export type ChannelId = TrackId | InstrumentId
 
-export const isInstrument = (id: ChannelId): id is InstrumentId => id === 'bass' || id === 'chords'
+export const isInstrument = (id: ChannelId): id is InstrumentId => (INSTRUMENT_IDS as readonly string[]).includes(id)
 
-/** Una nota del basso. pitch in inglese ("A2"), come il formato per Claude; start e length in step dall'inizio del giro */
+/** Una nota del basso o della melodia. pitch in inglese ("A2"), come il formato per Claude; start e length in step dall'inizio del giro */
 export interface Note {
   pitch: string
   start: number
@@ -108,7 +110,7 @@ export interface Note {
   glide: boolean
 }
 
-export interface BassTrack extends Channel {
+export interface NoteTrack extends Channel {
   /** una nota alla volta, in ordine di inizio */
   notes: Note[]
 }
@@ -135,8 +137,9 @@ export interface Project {
   key: Key
   bars: Bars
   drums: { steps: typeof STEP_COUNT; tracks: DrumTrack[] }
-  bass: BassTrack
+  bass: NoteTrack
   chords: ChordTrack
+  lead: NoteTrack
 }
 
 /** Un kit: il suono e le manopole di ogni traccia */
@@ -204,12 +207,13 @@ export const DEFAULT_KIT_ID = '808'
 
 export const DEFAULT_VOLUME = 0.8
 
-export const INSTRUMENT_SOUNDS: Record<InstrumentId, string> = { bass: 'basso-reggae', chords: 'piano-elettrico' }
+export const INSTRUMENT_SOUNDS: Record<InstrumentId, string> = { bass: 'basso-reggae', chords: 'piano-elettrico', lead: 'synth-lead' }
 
 /** Le manopole di partenza degli strumenti: "Ripristina" torna qui (gli strumenti non hanno un kit) */
 export const INSTRUMENT_SETTINGS: Record<InstrumentId, SoundSettings> = {
   bass: DEFAULT_SETTINGS,
   chords: { ...DEFAULT_SETTINGS, release: 50, reverb: 20 },
+  lead: { ...DEFAULT_SETTINGS, release: 40, reverb: 25, echo: 15 },
 }
 
 export const DEFAULT_KEY: Key = { root: 'A', scale: 'minore' }
@@ -242,6 +246,7 @@ export function createProject(): Project {
     drums: { steps: STEP_COUNT, tracks: TRACK_IDS.map(emptyTrack) },
     bass: { ...emptyChannel('bass'), notes: [] },
     chords: { ...emptyChannel('chords'), slots: [null, null], rhythm: DEFAULT_RHYTHM },
+    lead: { ...emptyChannel('lead'), notes: [] },
   }
 }
 
@@ -250,11 +255,11 @@ export function emptyChannel(id: InstrumentId): Channel {
 }
 
 export function getChannel(project: Project, id: ChannelId): Channel {
-  return id === 'bass' ? project.bass : id === 'chords' ? project.chords : getTrack(project, id)
+  return isInstrument(id) ? project[id] : getTrack(project, id)
 }
 
 /** Tutte le tracce, batteria e strumenti: servono a mute e solo */
-export const allChannels = (project: Project): Channel[] => [...project.drums.tracks, project.bass, project.chords]
+export const allChannels = (project: Project): Channel[] => [...project.drums.tracks, project.bass, project.chords, project.lead]
 
 export function getTrack(project: Project, id: TrackId): DrumTrack {
   const track = project.drums.tracks.find((t) => t.id === id)
@@ -274,8 +279,7 @@ function updateTrack(project: Project, id: TrackId, change: (t: DrumTrack) => Pa
 }
 
 function updateChannel(project: Project, id: ChannelId, change: (c: Channel) => Partial<Channel>): Project {
-  if (id === 'bass') return { ...project, bass: { ...project.bass, ...change(project.bass) } }
-  if (id === 'chords') return { ...project, chords: { ...project.chords, ...change(project.chords) } }
+  if (isInstrument(id)) return { ...project, [id]: { ...project[id], ...change(project[id]) } }
   return updateTrack(project, id, change)
 }
 

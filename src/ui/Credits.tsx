@@ -12,13 +12,17 @@ export function Credits() {
 
         . Bongo, darbuka e tamburello sono suoni generati dall'app.
       </p>
-      <h3>Basso e accordi</h3>
+      <h3>Basso, accordi e melodia</h3>
       <p>
-        Basso elettrico e chitarra elettrica: campioni di{' '}
+        Basso elettrico, chitarra elettrica e sax: campioni di{' '}
         <a href="https://www.karoryfer.com/karoryfer-samples" target="_blank" rel="noreferrer">
           Karoryfer Samples
         </a>
-        , raccolti e ripuliti da Nicholaus P. Brosowsky in{' '}
+        . Tromba e trombone: campioni della{' '}
+        <a href="http://vis.versilstudios.net/vsco-community.html" target="_blank" rel="noreferrer">
+          VSCO 2 Community Edition
+        </a>{' '}
+        di Versilian Studios. Tutti raccolti e ripuliti da Nicholaus P. Brosowsky in{' '}
         <a href="https://github.com/nbrosowsky/tonejs-instruments" target="_blank" rel="noreferrer">
           tonejs-instruments
         </a>
@@ -26,7 +30,7 @@ export function Credits() {
         <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">
           CC BY 3.0
         </a>
-        . Basso reggae, 808, piano elettrico e organo sono suoni generati dall'app.
+        . Basso reggae, 808, piano elettrico, organo e synth lead sono suoni generati dall'app.
       </p>
       <h3>Ritmi</h3>
       <p>

@@ -557,7 +557,8 @@ select {
 /* si vede il pannello scelto; da 1340 px il mixer sta sempre a lato */
 .app:not([data-vista='batteria']) .pannello-griglia,
 .app:not([data-vista='basso']) .pannello-basso,
-.app:not([data-vista='accordi']) .pannello-accordi {
+.app:not([data-vista='accordi']) .pannello-accordi,
+.app:not([data-vista='melodia']) .pannello-melodia {
   display: none;
 }
 
@@ -593,11 +594,169 @@ select {
   justify-content: flex-end;
 }
 
-/* ---------- basso e accordi ---------- */
-.pannello-basso,
+/* ---------- basso, accordi e melodia ---------- */
+.pannello-note,
 .pannello-accordi {
   display: grid;
   gap: 12px;
+}
+
+/* la tastiera resta attaccata in fondo allo schermo mentre il piano roll scorre sotto */
+.tastiera {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: grid;
+  gap: 8px;
+  padding: 10px 8px max(10px, env(safe-area-inset-bottom));
+  border: 1px solid var(--bordo);
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
+  background: var(--fondale);
+  box-shadow: 0 -16px 24px rgb(14 27 44 / 0.9);
+}
+
+.tastiera > * {
+  width: 100%;
+  max-width: 42rem;
+  margin-inline: auto;
+}
+
+.tastiera__testa {
+  display: flex;
+  gap: 8px;
+}
+
+.tastiera__testa .tasto-testo {
+  padding: 0 12px;
+}
+
+.registra {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* il pallino rosso di Registra: "rosso = sto registrando" lo conoscono tutti */
+.registra__pallino {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--peperoncino);
+}
+
+.registra[aria-pressed='true'] {
+  border-color: var(--peperoncino-testo);
+  color: var(--peperoncino-testo);
+  font-weight: 700;
+}
+
+.registra[aria-pressed='true'] .registra__pallino {
+  animation: registra 1s steps(2, jump-none) infinite;
+}
+
+@keyframes registra {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .registra[aria-pressed='true'] .registra__pallino {
+    animation: none;
+  }
+}
+
+.tastiera__scala {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+/* il pianoforte: 14 mezze colonne, i tasti neri sopra a cavallo dei bianchi */
+.tastiera__piano {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  row-gap: 6px;
+}
+
+.tasto-nota {
+  display: grid;
+  place-content: center;
+  min-height: 56px;
+  border: 1px solid var(--step-bordo);
+  border-radius: 10px;
+  background: var(--fondale-alto);
+  color: var(--pietra);
+  font-weight: 700;
+  line-height: 1.1;
+  cursor: pointer;
+  /* il dito tiene la nota: niente scorrimento né zoom mentre si suona */
+  touch-action: none;
+}
+
+/* iPhone in orizzontale: la tastiera lascia più spazio al piano roll */
+@media (max-height: 500px) {
+  .tasto-nota {
+    min-height: var(--tocco-minimo);
+  }
+}
+
+.tasto-nota__ottava {
+  font-size: 0.6875rem;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+.tasto-nota[data-casa] {
+  border-color: var(--luminaria);
+  color: var(--luminaria);
+}
+
+.tastiera__piano .tasto-nota {
+  grid-row: 2;
+  margin: 0 2px;
+  background: var(--pietra);
+  color: var(--mare-notte);
+}
+
+.tastiera__piano .tasto-nota[data-nero] {
+  grid-row: 1;
+  background: var(--mare-notte);
+  color: var(--pietra);
+}
+
+/* la nota di casa sul tasto chiaro: contorno scuro, l'oro sulla pietra non si vedrebbe */
+.tastiera__piano .tasto-nota[data-casa] {
+  border: 3px solid var(--mare-notte);
+}
+
+.tastiera__piano .tasto-nota[data-casa][data-nero] {
+  border-color: var(--luminaria);
+}
+
+/* una casella raggiunta col Tab non finisce sotto la tastiera */
+.pannello-note:has(.tastiera) .cella {
+  scroll-margin-bottom: 13rem;
+}
+
+/* la nota che suona si accende come una luminaria */
+.tastiera .tasto-nota[data-giu] {
+  border-color: transparent;
+  background: var(--luminaria);
+  color: var(--mare-notte);
+}
+
+.midi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.midi .aiuto {
+  flex: 1 1 16rem;
 }
 
 .pannello__testa {

@@ -106,14 +106,14 @@ describe('strumenti', () => {
     for (const f of strumenti) expect(usati).toContain(f)
   })
 
-  it('il suono di partenza di basso e accordi esiste, gli id non si ripetono neanche coi suoni della batteria', () => {
+  it('il suono di partenza di ogni strumento esiste, gli id non si ripetono neanche coi suoni della batteria', () => {
     for (const id of INSTRUMENT_IDS) {
       expect(INSTRUMENT_NAMES[id]).toBeTruthy()
       expect(findInstrument(INSTRUMENT_SOUNDS[id])?.track, id).toBe(id)
     }
     const ids = [...INSTRUMENTS.map((i) => i.id), ...SOUNDS.map((s) => s.id)]
     expect(new Set(ids).size).toBe(ids.length)
-    expect(CATALOG.bass.size + CATALOG.chords.size).toBe(INSTRUMENTS.length)
+    expect(CATALOG.bass.size + CATALOG.chords.size + CATALOG.lead.size).toBe(INSTRUMENTS.length)
   })
 })
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addNote, setBars, setChord } from './parts'
-import { bassNoteAt, chordHitAt, isAudible, loopStep, rollOffsets, spanSeconds, stepLength, stepStart, whoPlays } from './playback'
+import { chordHitAt, noteStartAt, isAudible, loopStep, rollOffsets, spanSeconds, stepLength, stepStart, whoPlays } from './playback'
 import { createProject, getTrack, setRoll, setVelocity, toggleMute, toggleSolo, toggleStep } from './project'
 
 const conKickESnare = () => toggleStep(toggleStep(createProject(), 'kick', 0), 'snare', 0)
@@ -103,9 +103,10 @@ describe('basso e accordi nel tempo', () => {
 
   it('la nota parte nel suo step e il giro si ripete', () => {
     const p = addNote(createProject(), { pitch: 'A1', start: 4, length: 2 })
-    expect(bassNoteAt(p, 4)?.pitch).toBe('A1')
-    expect(bassNoteAt(p, 5)).toBeUndefined()
-    expect(bassNoteAt(p, 20)?.pitch).toBe('A1') // seconda volta del giro da 1 battuta
+    expect(noteStartAt(p, 4, 'bass')?.pitch).toBe('A1')
+    expect(noteStartAt(p, 5, 'bass')).toBeUndefined()
+    expect(noteStartAt(p, 20, 'bass')?.pitch).toBe('A1') // seconda volta del giro da 1 battuta
+    expect(noteStartAt(p, 4, 'lead')).toBeUndefined()
     expect(loopStep(setBars(p, 2), 20)).toBe(20)
   })
 

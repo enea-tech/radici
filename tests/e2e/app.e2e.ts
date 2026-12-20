@@ -248,6 +248,14 @@ test('ogni comando visibile è grande almeno 44 px', async ({ page }) => {
   await controlla('basso su iPhone')
   await cella(page, 'La 1', 1).click({ button: 'right' })
   await controlla('menu della nota su iPhone')
+  await page.keyboard.press('Escape')
+  // la melodia con la tastiera aperta, a scala e a pianoforte
+  await vista(page, 'Melodia')
+  const melodia = page.locator('.pannello-melodia')
+  await melodia.getByRole('button', { name: 'Tastiera', exact: true }).click()
+  await controlla('tastiera a scala su iPhone')
+  await melodia.getByRole('button', { name: 'Blocco scala' }).click()
+  await controlla('tastiera a pianoforte su iPhone')
 })
 
 test('la pagina Crediti nomina la fonte dei campioni', async ({ page }) => {
@@ -350,7 +358,7 @@ test('scarica il file del progetto e lo riapre; un file rotto viene rifiutato', 
   const file = await download
   expect(file.suggestedFilename()).toBe('Viaggio.json')
   const percorso = await file.path()
-  expect(JSON.parse(await readFile(percorso, 'utf8'))).toMatchObject({ schemaVersion: 3, name: 'Viaggio', bpm: 90 })
+  expect(JSON.parse(await readFile(percorso, 'utf8'))).toMatchObject({ schemaVersion: 4, name: 'Viaggio', bpm: 90 })
 
   await (await apriFile(page)).getByRole('button', { name: 'Nuovo beat' }).click()
   await expect(step(page, 'Kick', 1)).toHaveAttribute('aria-pressed', 'false')
@@ -523,20 +531,114 @@ test('basso: metti e togli una nota, basso dagli accordi, la tonalità sposta tu
   expect(errori).toEqual([])
 })
 
-test('il WAV contiene anche basso e accordi', async ({ page }) => {
+test('il WAV contiene anche basso, accordi e melodia', async ({ page }) => {
   const errori = raccogliErrori(page)
   await apri(page)
   test.skip(!(await haAudioWeb(page)), "Questo browser di prova non ha l'audio web (WebKit su Windows)")
   await riddimRoots(page)
+  await vista(page, 'Melodia')
+  await cella(page, 'Do 4', 1).click()
+  await cella(page, 'Mi 4', 5).click()
   await vediMixer(page)
 
   // col solo si sente una traccia sola: se il WAV non è muto, quella traccia c'è
-  for (const traccia of ['Basso', 'Accordi']) {
+  for (const traccia of ['Basso', 'Accordi', 'Melodia']) {
     const solo = page.getByRole('button', { name: `Solo: ${traccia}` })
     await solo.click()
     const { picco } = await esportaUnaBattuta(page)
     expect(picco, traccia).toBeGreaterThan(3000)
     await solo.click()
   }
+  expect(errori).toEqual([])
+})
+
+const melodia = (page: Page) => page.locator('.pannello-melodia')
+const noteMelodia = (page: Page) => melodia(page).locator('.cella[data-parte="inizio"]')
+
+test('melodia: metti e togli una nota, la tastiera segue la scala, la nota resta dopo il ricaricamento', async ({ page }) => {
+  const errori = raccogliErrori(page)
+  await apri(page)
+  await vista(page, 'Melodia')
+  await expect(melodia(page).getByRole('heading', { name: 'Melodia' })).toBeVisible()
+  const nota = cella(page, 'Do 4', 3)
+  await nota.click()
+  await expect(nota).toHaveAttribute('aria-pressed', 'true')
+
+  // la tastiera a scala: La minore, 7 note per fila, dalla nota di casa
+  await melodia(page).getByRole('button', { name: 'Tastiera', exact: true }).click()
+  const tasti = melodia(page).locator('.tastiera .tasto-nota')
+  await expect(tasti).toHaveCount(14)
+  await expect(melodia(page).getByRole('button', { name: 'La 3, nota di casa' })).toBeVisible()
+  await expect(melodia(page).getByRole('button', { name: 'Fa 4', exact: true })).toBeVisible()
+  await expect(melodia(page).getByRole('button', { name: 'Fa diesis 4', exact: true })).toHaveCount(0)
+  // in La maggiore il Fa diventa Fa diesis; senza blocco scala c'è il pianoforte da 12 tasti
+  await page.getByRole('combobox', { name: 'Scala' }).first().selectOption('maggiore')
+  await expect(melodia(page).getByRole('button', { name: 'Fa diesis 4', exact: true })).toBeVisible()
+  await melodia(page).getByRole('button', { name: 'Blocco scala' }).click()
+  await expect(tasti).toHaveCount(12)
+  await expect(melodia(page).getByRole('button', { name: 'Ottava +' })).not.toHaveAttribute('aria-disabled', 'true')
+
+  await page.waitForTimeout(800) // il lavoro in corso si salva da solo dopo 0,4 s
+  await apri(page)
+  await vista(page, 'Melodia')
+  // in La maggiore il Do non c'è: la nota scende sul Si (a pari distanza si scende, come nel basso)
+  const spostata = cella(page, 'Si 3', 3)
+  await expect(spostata).toHaveAccessibleName(/nota forte/)
+  await spostata.click()
+  await expect(noteMelodia(page)).toHaveCount(0)
+  expect(errori).toEqual([])
+})
+
+test('Registra: una nota tenuta sulla tastiera finisce nel piano roll', async ({ page }) => {
+  const errori = raccogliErrori(page)
+  await apri(page)
+  test.skip(!(await haAudioWeb(page)), "Questo browser di prova non ha l'audio web (WebKit su Windows)")
+  await vista(page, 'Melodia')
+  await melodia(page).getByRole('button', { name: 'Tastiera', exact: true }).click()
+  const registra = melodia(page).getByRole('button', { name: 'Registra' })
+  await registra.click()
+  await expect(registra).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible() // Registra fa partire il beat
+
+  const tasto = melodia(page).getByRole('button', { name: 'Do 4', exact: true })
+  await tasto.hover()
+  await page.mouse.down()
+  await page.waitForTimeout(500)
+  await page.mouse.up()
+  await expect(noteMelodia(page)).toHaveCount(1)
+  // la durata viene da quanto è stato tenuto: 0,5 s a 90 BPM sono circa 3 sedicesimi
+  await expect(melodia(page).locator('.cella[data-parte]')).not.toHaveCount(1)
+
+  await registra.click()
+  await expect(registra).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible() // il beat continua
+  expect(errori).toEqual([])
+})
+
+test('tastiera MIDI: si collega, suona e registra nella traccia aperta', async ({ page }) => {
+  const errori = raccogliErrori(page)
+  // una tastiera MIDI finta: il test le fa premere dei tasti
+  await page.addInitScript(() => {
+    const input = { name: 'Tastiera finta', onmidimessage: null as null | ((e: { data: Uint8Array }) => void) }
+    Object.assign(window, { premiMidi: (bytes: number[]) => input.onmidimessage?.({ data: new Uint8Array(bytes) }) })
+    Object.defineProperty(Navigator.prototype, 'requestMIDIAccess', {
+      value: async () => ({ inputs: new Map([['1', input]]), onstatechange: null }),
+    })
+  })
+  await apri(page)
+  test.skip(!(await haAudioWeb(page)), "Questo browser di prova non ha l'audio web (WebKit su Windows)")
+  await vista(page, 'Melodia')
+  await melodia(page).getByRole('button', { name: 'Collega tastiera MIDI' }).click()
+  await expect(melodia(page).getByText('Tastiera MIDI collegata: Tastiera finta.')).toBeVisible()
+
+  await melodia(page).getByRole('button', { name: 'Tastiera', exact: true }).click()
+  await melodia(page).getByRole('button', { name: 'Registra' }).click()
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
+  await page.evaluate(() => (window as unknown as { premiMidi: (b: number[]) => void }).premiMidi([0x90, 72, 100]))
+  await page.waitForTimeout(400)
+  await page.evaluate(() => (window as unknown as { premiMidi: (b: number[]) => void }).premiMidi([0x80, 72, 0]))
+  // il Do5 della tastiera finisce nella melodia, forte; il basso resta vuoto
+  await expect(melodia(page).locator('.cella[data-parte="inizio"][aria-label^="Do 5"]')).toHaveCount(1)
+  await expect(page.locator('.pannello-basso .cella[data-parte]')).toHaveCount(0)
   expect(errori).toEqual([])
 })

@@ -1,4 +1,4 @@
-// Tonalità, scala e lunghezza del giro: valgono per basso e accordi insieme.
+// Tonalità, scala e lunghezza del giro: valgono per basso, accordi e melodia insieme.
 import { useId } from 'react'
 import { italianRoot, ROOTS, SCALE_IDS, SCALE_NAMES, type Root, type ScaleId } from '../core/music'
 import { barsWouldLose, setBars, setKeyRoot, setScale } from '../core/parts'
@@ -56,7 +56,7 @@ export function TonalitaField() {
       </div>
       <p className="aiuto">
         La tonalità è la nota "di casa"; la scala sono le 7 note che stanno bene con lei (minore = malinconica, maggiore =
-        solare, araba = mediterranea). Il giro è quante battute durano basso e accordi: la batteria si ripete sotto.
+        solare, araba = mediterranea). Il giro è quante battute durano basso, accordi e melodia: la batteria si ripete sotto.
       </p>
     </div>
   )

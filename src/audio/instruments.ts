@@ -1,4 +1,4 @@
-// Basso e accordi: lo strumento della traccia (un synth di Tone.js o dei campioni) collegato al suo circuito del mixer.
+// Basso, accordi e melodia: lo strumento della traccia (un synth di Tone.js o dei campioni) collegato al suo circuito del mixer.
 // Gli strumenti nascono nel contesto del mixer: anche quando i campioni arrivano in ritardo dalla rete.
 import * as Tone from 'tone'
 import { isAudible } from '../core/playback'
@@ -8,7 +8,7 @@ import { findInstrument, type Instrument } from '../data/sounds'
 import { instrumentSamples, loadInstrument, type InstrumentSamples } from './sampleBank'
 import type { Mixer } from './strip'
 
-/** quanto dura lo scivolamento del glide dell'808 */
+/** quanto dura lo scivolamento del glide (808 e synth lead) */
 const GLIDE_SECONDS = 0.09
 
 type Voice = Tone.MonoSynth | Tone.PolySynth | Tone.Sampler
@@ -16,8 +16,13 @@ type Voice = Tone.MonoSynth | Tone.PolySynth | Tone.Sampler
 export interface InstrumentTrack {
   /** porta nel suono volume, mute/solo, manopole e il suono scelto */
   update(project: Project, ramp: number): void
-  /** suona le note (numeri MIDI) per duration secondi; il glide vale solo coi synth del basso */
+  /** suona le note (numeri MIDI) del beat per duration secondi; il glide vale solo coi synth a una voce */
   play(midis: number[], time: number, duration: number, velocity: number, glide: boolean): void
+  /** come play, ma con la voce "dal vivo": una prova non cancella le note del beat già programmate */
+  preview(midis: number[], time: number, duration: number, velocity: number): void
+  /** tastiera e MIDI: la nota parte subito e suona finché non arriva noteOff (una alla volta) */
+  noteOn(midi: number, velocity: number): void
+  noteOff(midi: number): void
   releaseAll(time: number): void
   dispose(): void
 }
@@ -63,6 +68,16 @@ function buildVoice(instrument: Instrument, samples: InstrumentSamples, context:
           modulationEnvelope: { attack: 0.002, decay: 0.5, sustain: 0.15, release: 0.5 },
         },
       })
+    case 'lead':
+      // dente di sega (tante armoniche: si sente sopra il beat) con un filtro che si apre all'attacco
+      return new Tone.MonoSynth({
+        context,
+        volume: -13,
+        oscillator: { type: 'sawtooth' },
+        filter: { type: 'lowpass', Q: 2, rolloff: -24 },
+        filterEnvelope: { attack: 0.01, decay: 0.3, sustain: 0.5, release: 0.2, baseFrequency: 600, octaves: 3, exponent: 2 },
+        envelope: { attack: 0.005, decay: 0.2, sustain: 0.8, release: 0.15 },
+      })
     case 'organo':
       // registri tipo Hammond: la nota e le sue armoniche, acceso e spento come un interruttore
       return new Tone.PolySynth({
@@ -84,6 +99,11 @@ function buildVoice(instrument: Instrument, samples: InstrumentSamples, context:
 export function createInstrumentTrack(id: InstrumentId, mixer: Mixer): InstrumentTrack {
   const strip = mixer.addStrip()
   let voice: Voice | null = null
+  let live: Voice | null = null // la seconda voce, per tastiera, MIDI e prove
+  let held: { midi: number; hz: number } | null = null // la nota tenuta sulla tastiera
+  let lastLive = 0
+  // due tocchi nello stesso istante: Tone vuole che sulla stessa voce ogni nota parta dopo la precedente
+  const liveTime = (time: number) => (lastLive = Math.max(time, lastLive + 0.002))
   let soundId = ''
   let wanted = '' // il suono che si sta scaricando
   let failed = '' // il suono che non si è scaricato
@@ -93,12 +113,27 @@ export function createInstrumentTrack(id: InstrumentId, mixer: Mixer): Instrumen
 
   const setVoice = (instrument: Instrument, samples: InstrumentSamples) => {
     voice?.dispose()
+    live?.dispose()
     voice = buildVoice(instrument, samples, mixer.context).connect(strip.input)
+    live = buildVoice(instrument, samples, mixer.context).connect(strip.input)
+    held = null
     soundId = instrument.id
     envelope = ''
   }
 
   const fallback = findInstrument(INSTRUMENT_SOUNDS[id])!
+
+  const playOn = (v: Voice, midis: number[], time: number, duration: number, velocity: number, glide: boolean) => {
+    const set = strip.settings
+    const length = lengthSeconds(set.length)
+    const seconds = Math.max(0.03, length === null ? duration : Math.min(duration, length))
+    const notes = midis.map((m) => hz(m + set.pitch))
+    if (v instanceof Tone.MonoSynth) {
+      // Tone fa scivolare la nota solo se quella prima suona ancora in quell'istante
+      v.portamento = glide ? GLIDE_SECONDS : 0
+      v.triggerAttackRelease(notes[0], seconds, time, velocity)
+    } else v.triggerAttackRelease(notes, seconds, time, velocity)
+  }
 
   const track: InstrumentTrack = {
     update(project, ramp) {
@@ -136,43 +171,69 @@ export function createInstrumentTrack(id: InstrumentId, mixer: Mixer): Instrumen
       }
       const set = strip.settings
       const key = `${set.attack}/${set.release}`
-      if (voice && key !== envelope) {
+      if (voice && live && key !== envelope) {
         envelope = key
         // un attacco a zero vero in un synth fa "clic": almeno 3 ms
         const attack = Math.max(0.003, attackSeconds(set.attack))
         const release = releaseSeconds(set.release)
-        if (voice instanceof Tone.PolySynth) voice.set({ envelope: { attack, release } })
-        else if (voice instanceof Tone.MonoSynth) {
-          voice.envelope.attack = attack
-          voice.envelope.release = release
-        } else {
-          voice.attack = attackSeconds(set.attack)
-          voice.release = release
+        for (const v of [voice, live]) {
+          if (v instanceof Tone.PolySynth) v.set({ envelope: { attack, release } })
+          else if (v instanceof Tone.MonoSynth) {
+            v.envelope.attack = attack
+            v.envelope.release = release
+          } else {
+            v.attack = attackSeconds(set.attack)
+            v.release = release
+          }
         }
       }
     },
 
     play(midis, time, duration, velocity, glide) {
-      if (!voice) return
-      const set = strip.settings
-      const length = lengthSeconds(set.length)
-      const seconds = Math.max(0.03, length === null ? duration : Math.min(duration, length))
-      const notes = midis.map((m) => hz(m + set.pitch))
-      if (voice instanceof Tone.MonoSynth) {
-        // Tone fa scivolare la nota solo se quella prima suona ancora in quell'istante
-        voice.portamento = glide ? GLIDE_SECONDS : 0
-        voice.triggerAttackRelease(notes[0], seconds, time, velocity)
-      } else voice.triggerAttackRelease(notes, seconds, time, velocity)
+      if (voice) playOn(voice, midis, time, duration, velocity, glide)
+    },
+
+    preview(midis, time, duration, velocity) {
+      if (live) playOn(live, midis, liveTime(time), duration, velocity, false)
+    },
+
+    noteOn(midi, velocity) {
+      if (!live) return
+      const now = liveTime(live.immediate())
+      const note = { midi, hz: hz(midi + strip.settings.pitch) }
+      if (live instanceof Tone.MonoSynth) {
+        live.portamento = 0
+        live.triggerAttack(note.hz, now, velocity)
+      } else {
+        // una nota alla volta anche coi campioni: la nuova ferma quella di prima
+        if (held) live.triggerRelease(held.hz, now)
+        live.triggerAttack(note.hz, now, velocity)
+      }
+      held = note
+    },
+
+    noteOff(midi) {
+      // si lascia un tasto che è già stato sostituito da un altro: la nota nuova continua
+      if (!live || held?.midi !== midi) return
+      // mai prima dell'attacco: una nota lasciata prima di partire resterebbe accesa
+      const now = liveTime(live.immediate())
+      if (live instanceof Tone.MonoSynth) live.triggerRelease(now)
+      else live.triggerRelease(held.hz, now)
+      held = null
     },
 
     releaseAll(time) {
-      if (voice instanceof Tone.MonoSynth) voice.triggerRelease(time)
-      else voice?.releaseAll(time)
+      for (const v of [voice, live]) {
+        if (v instanceof Tone.MonoSynth) v.triggerRelease(time)
+        else v?.releaseAll(time)
+      }
+      held = null
     },
 
     dispose() {
       disposed = true
       voice?.dispose()
+      live?.dispose()
     },
   }
   return track

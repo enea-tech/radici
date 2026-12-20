@@ -4,7 +4,9 @@ import {
   applyProgression,
   bassFromChords,
   barsWouldLose,
+  fitToTrack,
   noteAt,
+  recordNote,
   removeNote,
   setBars,
   setChord,
@@ -46,6 +48,43 @@ describe('note del basso', () => {
     p = setNoteOptions(p, 2, { glide: true, velocity: 2 })
     expect(p.bass.notes[1]).toMatchObject({ glide: true, velocity: 2 })
     expect(altezze(removeNote(p, 0))).toEqual(['C2@2+2'])
+  })
+})
+
+describe('note della melodia', () => {
+  const melodia = (p: Project) => p.lead.notes.map((n) => `${n.pitch}@${n.start}+${n.length}`)
+
+  it('vivono nella loro traccia, più in alto del basso, una alla volta', () => {
+    let p = addNote(createProject(), nota('A4', 0, 8), 'lead')
+    p = addNote(p, nota('C5', 4, 2), 'lead')
+    expect(melodia(p)).toEqual(['A4@0+4', 'C5@4+2'])
+    expect(p.bass.notes).toEqual([])
+    expect(noteAt(p, 5, 'lead')?.pitch).toBe('C5')
+    expect(() => addNote(createProject(), nota('A1', 0, 1), 'lead')).toThrow('fuori portata')
+    expect(() => addNote(createProject(), nota('C7', 0, 1))).toThrow('fuori portata') // per il basso è troppo alta
+    p = setNoteOptions(removeNote(p, 0, 'lead'), 4, { velocity: 1 }, 'lead')
+    expect(p.lead.notes).toEqual([{ pitch: 'C5', start: 4, length: 2, velocity: 1, glide: false }])
+  })
+
+  it('una nota registrata sostituisce quelle che coprirebbe', () => {
+    let p = addNote(addNote(createProject(), nota('A4', 4, 2), 'lead'), nota('B4', 6, 2), 'lead')
+    p = addNote(p, nota('E4', 12, 2), 'lead')
+    expect(melodia(recordNote(p, nota('C5', 2, 8), 'lead'))).toEqual(['C5@2+8', 'E4@12+2'])
+    expect(melodia(addNote(p, nota('C5', 2, 8), 'lead'))).toEqual(['C5@2+2', 'A4@4+2', 'B4@6+2', 'E4@12+2']) // a mano invece si ferma prima
+  })
+
+  it('le note da una tastiera MIDI entrano nella portata a salti d’ottava', () => {
+    expect(fitToTrack(12, 'bass')).toBe(24)
+    expect(fitToTrack(108, 'lead')).toBe(96)
+    expect(fitToTrack(60, 'lead')).toBe(60)
+  })
+
+  it('giro, tonalità e scala muovono anche la melodia', () => {
+    const p = addNote(createProject(), nota('C5', 2, 2), 'lead')
+    expect(melodia(setBars(p, 2))).toEqual(['C5@2+2', 'C5@18+2'])
+    expect(barsWouldLose(addNote(setBars(p, 2), nota('D5', 20, 1), 'lead'), 1)).toBe(true)
+    expect(melodia(setKeyRoot(p, 'B'))).toEqual(['D5@2+2'])
+    expect(melodia(setScale(p, 'maggiore'))).toEqual(['B4@2+2']) // Do non sta in La maggiore
   })
 })
 

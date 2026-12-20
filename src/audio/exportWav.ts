@@ -14,8 +14,10 @@ export const TAIL_SECONDS = 2
 
 export async function renderWav(project: Project, bars: number): Promise<Blob> {
   const bank = await loadBank()
-  // i campioni di basso e accordi devono esserci prima: dentro l'export non si aspetta la rete
-  await Promise.all([project.bass.sound, project.chords.sound].map((id) => findInstrument(id)).map((i) => i && loadInstrument(i)))
+  // i campioni degli strumenti devono esserci prima: dentro l'export non si aspetta la rete
+  await Promise.all(
+    [project.bass.sound, project.chords.sound, project.lead.sound].map((id) => findInstrument(id)).map((i) => i && loadInstrument(i)),
+  )
   const steps = bars * STEP_COUNT
   const sixteenth = sixteenthSeconds(project.bpm)
   const audio = await Tone.Offline(async () => {
