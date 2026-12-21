@@ -2,12 +2,14 @@
 // Ogni funzione restituisce un progetto nuovo e non tocca quello vecchio.
 import type { Key, ScaleId } from './music'
 
-export const SCHEMA_VERSION = 6
+export const SCHEMA_VERSION = 7
 export const STEP_COUNT = 16
 export const BPM_MIN = 60
 export const BPM_MAX = 160
 export const BPM_DEFAULT = 90
 export const NAME_MAX = 60
+/** la nota per Claude più lunga */
+export const NOTE_MAX = 1000
 
 export const TRACK_IDS = ['kick', 'snare', 'rimshot', 'clap', 'closedHat', 'openHat', 'shaker', 'perc'] as const
 export type TrackId = (typeof TRACK_IDS)[number]
@@ -203,6 +205,8 @@ export interface PatternContent {
 export interface Project {
   schemaVersion: typeof SCHEMA_VERSION
   name: string
+  /** cosa chiedi a Claude ("ritornello più carico"): viaggia nel file, l'app non la usa */
+  note: string
   bpm: number
   /** 0-100 */
   swing: number
@@ -320,6 +324,7 @@ export function createProject(): Project {
   return {
     schemaVersion: SCHEMA_VERSION,
     name: 'Il mio beat',
+    note: '',
     bpm: BPM_DEFAULT,
     swing: 0,
     kit: DEFAULT_KIT_ID,
@@ -470,6 +475,8 @@ export function toggleSolo(project: Project, id: ChannelId): Project {
 export function setTrackSound(project: Project, id: ChannelId, sound: string): Project {
   return updateChannel(project, id, () => ({ sound }))
 }
+
+export const setNote = (project: Project, note: string): Project => ({ ...project, note: note.slice(0, NOTE_MAX) })
 
 export function setName(project: Project, name: string): Project {
   const clean = name.trim().slice(0, NAME_MAX)

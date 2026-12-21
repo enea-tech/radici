@@ -35,18 +35,19 @@ Web app installabile (PWA) per creare beat nello stile dell'utente: reggae e dan
 
 ### Struttura
 ```
-src/core/    logica pura: project.ts (schema v6, tracce, sampler, manopole con EQ, mix, kit e funzioni che li modificano), projectFile.ts (controlla i file aperti, migra v1-v5 → v6),
+src/core/    logica pura: project.ts (schema v7, tracce, sampler, manopole con EQ, mix, kit e funzioni che li modificano), projectFile.ts (controlla i file aperti, migra v1-v6 → v7),
              song.ts (pattern A-D, canzone a blocchi, blockAt, patternView), chop.ts (tagli del sampler: parti uguali e sui colpi), history.ts (Annulla/Ripeti),
              music.ts (note ↔ MIDI, nomi Do Re Mi, scale, accordi della scala), parts.ts (note di basso e melodia, accordi, giro, tonalità, giri pronti, basso dagli accordi),
              playback.ts (whoPlays, mute/solo, raffiche, stepStart, nota e accordo di ogni step), record.ts (registrazione agganciata ai sedicesimi, messaggi MIDI),
              soundMath.ts (manopole → secondi, hertz, mandate; eco, compressore, filtro a mano, salvavita, VU), wav.ts,
-             idee.ts (generatore di idee a regole: dadi con seme, scheletro + ornamenti, catene di accordi, basso, melodia)
+             idee.ts (generatore di idee a regole: dadi con seme, scheletro + ornamenti, catene di accordi, basso, melodia),
+             claudeText.ts (il beat come testo a griglie per Claude e ritorno), differenze.ts (cosa cambia tra due versioni, in italiano)
 src/audio/   engine.ts (avvio audio, iPhone), sampleBank.ts (campioni della batteria e degli strumenti, decodificati una volta), strip.ts (catena per traccia con EQ,
              riverbero ed eco condivisi, master, comandi dub, VU), dub.ts (anello d'eco, molla, sirena, colpo di molla), drumKit.ts (voci della batteria), instruments.ts (basso, accordi e melodia: synth o Sampler, voce del beat e voce dal vivo),
              band.ts (tutto insieme, playStep), beatPlayer.ts (scheduler, play/stop, Prova, tastiera e registrazione, gesti dub, Registra il mix, blocco durante l'export),
              midi.ts (tastiera MIDI), exportWav.ts (Tone.Offline, anche la canzone intera), sampler.ts (suoni del sampler e colpi dei pad),
              sampleInput.ts (apri un file audio o registra col microfono)
-src/storage/ db.ts (IndexedDB: beat salvati, lavoro in corso e suoni del sampler), files.ts (scarica, condividi, apri file; il .json porta dentro i suoni del sampler)
+src/storage/ db.ts (IndexedDB: beat salvati, lavoro in corso, suoni del sampler e versioni), files.ts (scarica, condividi, apri file; il .json porta dentro i suoni del sampler)
 src/state/   useBeat.ts: store Zustand (progetto, groove, beat salvato, modifiche non salvate, audio, playhead, storia, canzone) e salvataggio automatico.
              Ogni modifica passa da edit(fn, gruppo?) con una funzione di src/core
 src/ui/      componenti e stile (tokens.css = colori, app.css = layout, tamburello.css = tasto Play). FileBar (barra in alto e finestre
@@ -54,12 +55,13 @@ src/ui/      componenti e stile (tokens.css = colori, app.css = layout, tamburel
              PianoRoll (viste Basso e Melodia), Tastiera (tastiera da suonare e tastiera MIDI), Accordi (vista Accordi), TonalitaField (tonalità, scala, giro),
              Dub (vista Dub: filtro a mano, pad, eco, riverbero, master, VU, Registra il mix), PatternBar (A-D, Canzone, Annulla/Ripeti),
              Canzone (finestra dell'arrangiamento), Sampler (vista Sampler: suono, forma d'onda, tagli, pad, griglia),
-             Impara (finestra con Strumenti, Generi, Lezioni, Idee, Guida), Idee (generatore), Tour (giro guidato), Suggerimento (fumetto del mouse)
+             Impara (finestra con Strumenti, Generi, Lezioni, Idee, Guida), Idee (generatore), Tour (giro guidato), Suggerimento (fumetto del mouse),
+             Claude (finestre Manda a Claude e Importa da Claude), Versioni (versioni del beat)
 src/data/    sounds.ts (23 suoni di batteria, 10 strumenti, nomi delle tracce), kits.ts (7 kit per genere), grooves.ts (groove pronti come testo '3...2...'),
              parts.ts (ritmi degli accordi, giri pronti in gradi '1 1 4 4', linee di basso come testo 'R--.R.5.'), stili.ts (8 stili del generatore),
              impara/ (esempi.ts: ricette degli esempi da sentire; strumenti.ts, generi.ts, lezioni.ts, guida.ts: testi di Impara e tappe del giro guidato)
 public/      icon.svg, campioni 808 in public/samples/tr808/, basso elettrico, chitarra, tromba, sax e trombone in public/samples/strumenti/ (ognuno con CREDITI.txt)
-docs/        prompt originale, piano e documentazione
+docs/        prompt originale, piano, formato-progetto.md (campi del .json e testo per Claude)
 ```
 
 ### Come funziona il suono
@@ -94,6 +96,8 @@ docs/        prompt originale, piano e documentazione
 - **Microfono** (`sampleInput.ts`): `getUserMedia` senza filtri del telefono + `MediaRecorder`; mentre registra `audioSession.type = 'play-and-record'`, poi di nuovo `'playback'`. Massimo 60 s contati con `context.setTimeout` di Tone.
 - **Esempi di Impara** (Fase 6): `playExample(id, progetto)` mette il progetto dell'esempio nella variabile `example` di `beatPlayer.ts`; `heard()`, `onStep` e `applyProject` (BPM e swing) usano lui al posto del beat. Stesso motore, nessun circuito nuovo; il beat, le modifiche non salvate e Annulla non cambiano. Lo store ha `esempio` (id che suona o null). Un esempio nuovo prende il posto di quello che suona senza ripartire; `stopExample`, Stop e la chiusura di Impara lo fermano. Niente esempi durante l'export o Registra il mix.
 - **Annulla/Ripeti** (`history.ts`): `edit(fn, gruppo)` ricorda il progetto prima della modifica (massimo 100); modifiche con lo stesso gruppo entro 1 s (una manopola girata) sono un passo solo. Cambiare pattern aperto non è un passo; nuovo beat e apri beat svuotano la storia.
+- **Claude** (Fase 7): `projectToClaudeText` scrive il beat come testo (righe `chiave: valore`, `== Pattern X ==`, griglie `X x o .`), con una legenda di righe `#` per Claude. `parseClaudeText` legge solo i blocchi di codice se ci sono (altrimenti tutto), normalizza gli accenti (NFC), salta le righe che non capisce e le elenca; una riga assente lascia quella parte com'è; alla fine passa tutto da `parseProject`. Nome e nota restano quelli dell'utente.
+- **Versioni** (Fase 7): magazzino `versioni` (IndexedDB versione 3, indice per beat). `addVersion` lavora in **una transazione** (non aggiunge una copia uguale all'ultima, tiene le 50 più recenti). Salva e Salva con nome la aggiungono; se non si scrive, il beat resta salvato. `importVersion` scrive "Prima di Claude" **prima** di cambiare il beat (se fallisce, Claude non entra), poi `edit()` (Annulla) e Salva "Da Claude". "Senti" usa `playExample` come gli esempi di Impara.
 
 ## Comandi
 - `npm run dev`: app in sviluppo su http://localhost:5173/radici/
@@ -143,6 +147,7 @@ docs/        prompt originale, piano e documentazione
 - **Idee**: 8 stili (gli stessi dei generi; Dub = Steppers), parti a scelta, scrive nel pattern aperto con `edit()` e fa partire il beat; "Un'altra idea", un solo "Annulla", "Usa velocità e swing del genere" a parte. Usa la tonalità del beat. Kit nuovo **Latino** (claves, conga).
 - **Giro guidato**: invito la prima volta (`localStorage` `radici-tour` = `visto`), 12 tappe sui tasti con `data-tour` (11 da 700 px in su: niente Segui). Il riquadro va dalla parte opposta al tasto.
 - **Fumetti** (solo mouse o Tab): attributo `data-aiuto` sul comando o sul gruppo; compaiono dopo 0,5 s.
+- **Fase 7**: Claude risponde con il **testo a griglie** (l'app accetta anche il JSON); una **versione a ogni Salva e a ogni import**; Claude può cambiare anche **manopole e mix**. Nel menu File: **Manda a Claude…** (Note per Claude salvate nel beat, anteprima, Copia il testo, Condividi…, Scarica anche il file .json), **Importa da Claude…** (Incolla, Apri un file .json o .txt, Controlla → cosa cambia e righe saltate, Senti prima, Usa questa versione; se il beat non ha nome lo chiede lì), **Versioni del beat…** (Senti, Torna a questa con conferma se ci sono modifiche non salvate). Guida: capitolo "Lavorare con Claude". Eliminare un beat elimina le sue versioni.
 
 ## Limiti e note utili
 - **iPhone e modalità silenziosa**: `navigator.audioSession.type = 'playback'` (Safari, iOS 17+), in `src/audio/iosSession.ts`. Nessun test automatico può simularlo: lo prova l'utente sul telefono.
@@ -190,6 +195,10 @@ docs/        prompt originale, piano e documentazione
 - Il giro guidato tiene il fuoco (`aria-modal`, il Tab torna su Avanti), ma col dito i tasti dietro restano toccabili. Con VoiceOver su un iPhone vero non è provato.
 - Gli esempi si fermano chiudendo Impara: se Impara si chiude mentre l'audio si sta ancora accendendo, il beat non parte al loro posto (`playExample` lo ferma).
 - Nei test Playwright `beforeEach` segna il giro come visto; solo il test del giro lo toglie.
+- **Claude non sente il beat**: lavora sulle note scritte; quello che propone va giudicato a orecchio ("Senti prima"). Copia e incolla sono a mano: un collegamento diretto servirebbe un server (la Fase 8, solo se richiesta).
+- Su iPhone il tasto **Incolla** può mostrare il fumetto di sistema "Incolla" da toccare, o non funzionare: si tiene premuto nel riquadro. "Senti" fa sentire il pattern aperto della versione, non tutta la canzone.
+- Il suono del sampler (audio) non va a Claude: lui vede solo i colpi dei pad e le manopole. Le **versioni** stanno nell'app come i beat (senza app installata iOS può cancellarle dopo 7 giorni) e non finiscono nel file `.json`. Un `.json` aperto in Importa sostituisce tutto il beat; i suoni del sampler che porta restano nel magazzino anche se non lo usi.
+- Gli appunti di Windows scrivono gli a capo come `\r\n`: il test di Copia li riporta a `\n`.
 - In questa installazione un hook ("Fact-Forcing Gate") chiede, prima di creare o modificare un file, chi lo usa e l'istruzione dell'utente: va soddisfatto, non aggirato.
 
 ## Stato delle fasi
@@ -201,5 +210,5 @@ docs/        prompt originale, piano e documentazione
 - [x] **Fase 4**: EQ a 3 bande per traccia, vista Dub (filtro a mano, lancio d'eco, sirena, colpo di molla, eco a tempo, Sala/Molla), master con compressore, limiter, salvavita e VU, Registra il mix in WAV *(da provare dall'utente su iPhone: dub del riddim Roots registrato e mandato su WhatsApp, EQ sul basso, Molla)*
 - [x] **Fase 5**: pattern A-D con note e suoni propri, canzone a blocchi (finestra Canzone, Segui, export di tutta la canzone), sampler (file o microfono, 8/16 pezzi, pad, griglia), Annulla/Ripeti *(da provare dall'utente su iPhone: strofa e ritornello, canzone A A B B A, voce dal microfono nel sampler, export su WhatsApp)*
 - [x] **Fase 6**: modalità Impara (schede di strumenti e generi con esempi, 6 lezioni con la domanda, generatore di idee), Guida a capitoli, giro guidato, fumetti col mouse *(da provare dall'utente su iPhone: giro guidato, "?" nel Basso, lezione In levare, idea Reggaeton e Annulla, Guida con Portami lì)*
-- [ ] Fase 7: collegamento con Claude
+- [x] **Fase 7**: collegamento con Claude (Manda a Claude col testo a griglie e la nota, Importa da Claude con le differenze e Senti prima, versioni del beat a ogni Salva e import, capitolo della Guida, `docs/formato-progetto.md`) *(da provare dall'utente su iPhone: nota, Copia, incolla in Claude, Importa, Senti prima, Usa, Versioni)*
 - [ ] Fase 8 (solo se richiesta): connettore MCP

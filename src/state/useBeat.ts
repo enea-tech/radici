@@ -4,7 +4,7 @@ import { emptyHistory, redo, remember, undo, type History } from '../core/histor
 import { applyGroove, createProject, setName, type PatternId, type Project } from '../core/project'
 import { openPattern } from '../core/song'
 import { GROOVES, START_GROOVE_ID } from '../data/grooves'
-import { askPersistence, deleteBeat, getBeat, loadWork, newId, putBeat, saveWork, type SavedBeat } from '../storage/db'
+import { addVersion, askPersistence, deleteBeat, deleteVersions, getBeat, loadWork, newId, putBeat, saveWork, type SavedBeat } from '../storage/db'
 
 export type AudioStatus = 'spento' | 'carica' | 'suona' | 'errore' | 'nonSupportato'
 /** Registra il mix: spento, sta registrando, sta preparando il WAV, WAV pronto, non riuscito */
@@ -47,9 +47,17 @@ interface BeatState {
   showPattern: (id: PatternId) => void
   chooseGroove: (id: string) => void
   newBeat: () => void
-  /** salva sopra il beat già salvato (se non lo è, serve saveAs) */
-  save: () => Promise<void>
-  saveAs: (name: string) => Promise<void>
+  /** salva sopra il beat già salvato (se non lo è, serve saveAs) e ne tiene una versione con questo tipo */
+  save: (tipo?: string) => Promise<void>
+  saveAs: (name: string, tipo?: string) => Promise<void>
+  /**
+   * La versione di Claude: tiene com'era il beat ("Prima di Claude"), la mette al suo posto con Annulla e la salva ("Da Claude").
+   * Un beat mai salvato prende prima il nome. Nome e nota per Claude restano quelli dell'utente
+   */
+  /** usa la versione di Claude; false = è sullo schermo ma il salvataggio non è riuscito */
+  importVersion: (project: Project, name?: string) => Promise<boolean>
+  /** rimette una versione vecchia come modifica (con Annulla): con Salva diventa una versione nuova */
+  restoreVersion: (project: Project) => void
   openBeat: (beat: SavedBeat) => void
   /** un progetto arrivato da un file: non è ancora tra i beat salvati */
   openProject: (project: Project) => void
@@ -104,25 +112,45 @@ export const useBeat = create<BeatState>()((set, get) => ({
       }))
   },
   newBeat: () => set({ project: createProject(), grooveId: '', savedId: null, dirty: false, history: emptyHistory() }),
-  save: async () => {
+  save: async (tipo = 'Salvato') => {
     const { project, savedId } = get()
     if (!savedId) throw new Error('Il beat non ha ancora un nome')
     await putBeat({ id: savedId, project, updatedAt: Date.now() })
+    await keepVersion(savedId, project, tipo)
     // se nel frattempo è cambiato qualcosa, quelle modifiche restano da salvare
     set((s) => ({ dirty: s.project !== project }))
     askPersistence()
   },
-  saveAs: async (name) => {
+  saveAs: async (name, tipo = 'Salvato') => {
     const before = get().project
     const project = setName(before, name)
     const id = newId()
     await putBeat({ id, project, updatedAt: Date.now() })
+    await keepVersion(id, project, tipo)
     set((s) =>
       s.project === before
         ? { project, savedId: id, dirty: false }
         : { project: setName(s.project, name), savedId: id, dirty: true },
     )
     askPersistence()
+  },
+  importVersion: async (incoming, name) => {
+    if (!get().savedId) await get().saveAs(name ?? get().project.name, 'Prima di Claude')
+    // la versione di prima deve esserci davvero: se il magazzino non la scrive, Claude non entra
+    await addVersion(get().savedId!, get().project, 'Prima di Claude')
+    const now = get().project
+    get().edit(() => ({ ...incoming, name: now.name, note: now.note }))
+    try {
+      await get().save('Da Claude')
+      return true
+    } catch (error) {
+      console.error(error)
+      return false
+    }
+  },
+  restoreVersion: (version) => {
+    const now = get().project
+    get().edit(() => ({ ...version, name: now.name, note: now.note }))
   },
   openBeat: (beat) => set({ project: beat.project, grooveId: '', savedId: beat.id, dirty: false, history: emptyHistory() }),
   openProject: (project) => set({ project, grooveId: '', savedId: null, dirty: true, history: emptyHistory() }),
@@ -139,10 +167,15 @@ export const useBeat = create<BeatState>()((set, get) => ({
   },
   removeBeat: async (id) => {
     await deleteBeat(id)
+    await deleteVersions(id).catch((error) => console.warn('Versioni non cancellate:', error))
     // il beat aperto resta sullo schermo, ma non è più salvato da nessuna parte
     if (get().savedId === id) set({ savedId: null, dirty: true })
   },
 }))
+
+/** Se la versione non si scrive, il beat resta salvato lo stesso: l'errore va solo nel registro */
+const keepVersion = (id: string, project: Project, tipo: string) =>
+  addVersion(id, project, tipo).catch((error) => console.warn('Versione non salvata:', error))
 
 const withTimeout = <T>(promise: Promise<T>, ms: number) =>
   Promise.race([

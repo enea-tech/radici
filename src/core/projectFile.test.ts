@@ -33,9 +33,17 @@ describe('parseProject', () => {
     delete v4.mix
     for (const t of v4.drums.tracks) for (const k of ['low', 'mid', 'high']) delete t.settings[k]
     const p = leggi(v4)
-    expect(p.schemaVersion).toBe(6)
+    expect(p.schemaVersion).toBe(7)
     expect(p.mix).toEqual(DEFAULT_MIX)
     expect(getTrack(p, 'kick').settings).toMatchObject({ tone: 40, low: 0, mid: 0, high: 0 })
+  })
+
+  it('aggiorna un beat della versione 6: nota per Claude vuota; una nota troppo lunga si taglia', () => {
+    const v6 = copia(createProject())
+    v6.schemaVersion = 6
+    delete v6.note
+    expect(leggi(v6)).toMatchObject({ schemaVersion: 7, note: '' })
+    expect(leggi({ ...copia(createProject()), note: 'x'.repeat(5000) }).note).toHaveLength(1000)
   })
 
   it('il mix rovinato torna nei limiti', () => {
@@ -49,7 +57,7 @@ describe('parseProject', () => {
     v3.schemaVersion = 3
     delete v3.lead
     const p = leggi(v3)
-    expect(p.schemaVersion).toBe(6)
+    expect(p.schemaVersion).toBe(7)
     expect(p.lead).toEqual(createProject().lead)
     expect(p.bass.notes).toHaveLength(1)
   })
@@ -60,7 +68,7 @@ describe('parseProject', () => {
     for (const k of ['key', 'bars', 'bass', 'chords']) delete v2[k]
     v2.drums.tracks[0].steps[4] = 2
     const p = leggi(v2)
-    expect(p).toMatchObject({ schemaVersion: 6, key: { root: 'A', scale: 'minore' }, bars: 1 })
+    expect(p).toMatchObject({ schemaVersion: 7, key: { root: 'A', scale: 'minore' }, bars: 1 })
     expect(p.bass).toEqual(createProject().bass)
     expect(p.chords).toEqual(createProject().chords)
     expect(getTrack(p, 'kick').steps[4]).toBe(2)
@@ -102,7 +110,7 @@ describe('parseProject', () => {
     for (const t of v1.drums.tracks) delete t.settings
     v1.drums.tracks[0].steps[0] = 3
     const p = leggi(v1)
-    expect(p.schemaVersion).toBe(6)
+    expect(p.schemaVersion).toBe(7)
     expect(p.kit).toBe('808')
     expect(getTrack(p, 'kick').settings.tone).toBe(100)
     expect(getTrack(p, 'kick').steps[0]).toBe(3)
@@ -141,7 +149,7 @@ describe('parseProject', () => {
     [null, 'non è un beat di Radici'],
     [{ ciao: 1 }, 'non è un beat di Radici'],
     [{ schemaVersion: 1, drums: { tracks: [{ id: 'chitarra' }] } }, 'non è un beat di Radici'],
-    [{ ...copia(createProject()), schemaVersion: 7 }, 'versione più nuova'],
+    [{ ...copia(createProject()), schemaVersion: 8 }, 'versione più nuova'],
   ])('rifiuta con un messaggio chiaro: %j', (data, messaggio) => {
     expect(() => leggi(data)).toThrow(ProjectFileError)
     expect(() => leggi(data)).toThrow(messaggio)
@@ -174,7 +182,7 @@ describe('parseProject', () => {
     delete v5.patterns
     delete v5.song
     const p = leggi(v5)
-    expect(p).toMatchObject({ schemaVersion: 6, pattern: 'A', patterns: {}, song: ['A'] })
+    expect(p).toMatchObject({ schemaVersion: 7, pattern: 'A', patterns: {}, song: ['A'] })
     expect(p.sampler).toEqual(createProject().sampler)
     expect(getTrack(p, 'kick').steps[0]).toBe(3)
   })

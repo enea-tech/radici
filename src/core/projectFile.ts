@@ -17,6 +17,7 @@ import {
   emptyTrack,
   INSTRUMENT_SOUNDS,
   NAME_MAX,
+  NOTE_MAX,
   PAD_COUNTS,
   PATTERN_IDS,
   readMix,
@@ -192,7 +193,8 @@ function readOpen(data: Record<string, unknown>, catalog: Catalog): Project {
  * La forma deve essere giusta; i numeri fuori misura tornano nei limiti e i suoni
  * sconosciuti diventano quelli di base. I file della versione 1 (Fase 1) partono con le manopole neutre,
  * quelli della 1 e della 2 con basso e accordi vuoti in La minore, quelli fino alla 3 senza melodia,
- * quelli fino alla 4 con il mix di partenza e l'EQ piatto, quelli fino alla 5 come pattern A di una canzone col solo A.
+ * quelli fino alla 4 con il mix di partenza e l'EQ piatto, quelli fino alla 5 come pattern A di una canzone col solo A,
+ * quelli fino alla 6 senza nota per Claude.
  */
 export function parseProject(data: unknown, catalog: Catalog): Project {
   if (!isObject(data)) throw new ProjectFileError(NON_RADICI)
@@ -220,7 +222,8 @@ export function parseProject(data: unknown, catalog: Catalog): Project {
   const song = (Array.isArray(data.song) ? data.song : [])
     .filter((id): id is PatternId => (PATTERN_IDS as readonly unknown[]).includes(id))
     .slice(0, SONG_MAX)
-  const full: Project = { ...open, name, mix: readMix(data.mix), pattern, patterns, song: song.length ? song : ['A'] }
+  const note = typeof data.note === 'string' ? data.note.slice(0, NOTE_MAX) : ''
+  const full: Project = { ...open, name, note, mix: readMix(data.mix), pattern, patterns, song: song.length ? song : ['A'] }
   return setSwing(setBpm(full, num(data.bpm, BPM_DEFAULT)), num(data.swing, 0))
 }
 

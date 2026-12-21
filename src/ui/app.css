@@ -2207,3 +2207,79 @@ input[type='text'] {
   line-height: 1.4;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.5);
 }
+
+/* ---------- Fase 7: lavorare con Claude e versioni ---------- */
+textarea {
+  width: 100%;
+  min-height: var(--tocco-minimo);
+  padding: 10px 12px;
+  border: 1px solid var(--step-bordo);
+  border-radius: var(--raggio);
+  background: var(--mare-notte);
+  color: inherit;
+  font: inherit;
+  font-size: 1rem; /* sotto i 16 px Safari su iPhone fa lo zoom */
+  line-height: 1.4;
+  resize: vertical;
+}
+
+/* il testo a griglie si legge meglio con le lettere tutte larghe uguali: le colonne degli step si allineano */
+.claude__testo {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+/* le righe del beat restano intere (si scorre di lato); la risposta incollata invece va a capo */
+.claude__testo[readonly] {
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.claude__tasti {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.claude__tasti > * {
+  flex: 1 1 auto;
+}
+
+.claude__esito {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--mare-notte);
+}
+
+.claude__titolo {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.claude__righe {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: 0.9375rem;
+}
+
+.claude__righe--avvisi {
+  color: var(--peperoncino-testo);
+}
+
+.versione {
+  padding: 8px 10px;
+}
+
+.versione__info {
+  display: grid;
+  gap: 2px;
+}
+
+.versione__tasti {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}

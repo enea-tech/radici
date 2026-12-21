@@ -237,6 +237,14 @@ test('ogni comando visibile è grande almeno 44 px', async ({ page }) => {
   await page.keyboard.press('Escape')
   await apriFile(page)
   await controlla('menu File su iPhone')
+  // Fase 7: le finestre per lavorare con Claude
+  await page.getByRole('button', { name: 'Manda a Claude…' }).click()
+  await controlla('Manda a Claude su iPhone')
+  await page.keyboard.press('Escape')
+  await (await apriFile(page)).getByRole('button', { name: 'Importa da Claude…' }).click()
+  await page.getByRole('textbox', { name: 'La risposta di Claude' }).fill('bpm: 95')
+  await page.getByRole('button', { name: 'Controlla' }).click()
+  await controlla('Importa da Claude su iPhone')
   await page.keyboard.press('Escape')
   // basso e accordi, con le loro finestre
   await page.getByRole('button', { name: 'Accordi', exact: true }).click()
@@ -383,7 +391,7 @@ test('scarica il file del progetto e lo riapre; un file rotto viene rifiutato', 
   const file = await download
   expect(file.suggestedFilename()).toBe('Viaggio.json')
   const percorso = await file.path()
-  expect(JSON.parse(await readFile(percorso, 'utf8'))).toMatchObject({ schemaVersion: 6, name: 'Viaggio', bpm: 90 })
+  expect(JSON.parse(await readFile(percorso, 'utf8'))).toMatchObject({ schemaVersion: 7, name: 'Viaggio', bpm: 90 })
 
   await (await apriFile(page)).getByRole('button', { name: 'Nuovo beat' }).click()
   await expect(step(page, 'Kick', 1)).toHaveAttribute('aria-pressed', 'false')
@@ -1189,4 +1197,114 @@ test('sul computer il mouse fermo su un comando fa comparire a cosa serve', asyn
   await expect(page.getByRole('tooltip')).toHaveText(/Salva il beat nell’app/)
   await page.mouse.move(5, 700)
   await expect(page.getByRole('tooltip')).toBeHidden()
+})
+
+// ---------- Fase 7: lavorare con Claude ----------
+const finestra = (page: Page, nome: string) => page.getByRole('dialog', { name: nome })
+async function apriDalFile(page: Page, voce: string) {
+  await (await apriFile(page)).getByRole('button', { name: voce }).click()
+}
+// la risposta di Claude: chiacchiere intorno, BPM e kick cambiati (kick anche al passo 5)
+const RISPOSTA = `Ecco il beat più carico!
+\`\`\`
+bpm: 96
+== Pattern A ==
+kick: X . . . | X . . . | X . . . | X . . .
+\`\`\`
+Fammi sapere come suona.`
+
+test('Manda a Claude: la nota resta nel beat, il testo porta il beat, Copia lo mette negli appunti', async ({ page }, info) => {
+  const errori = raccogliErrori(page)
+  await apri(page)
+  await apriDalFile(page, 'Manda a Claude…')
+  const manda = finestra(page, 'Manda a Claude')
+  await manda.getByRole('textbox', { name: 'Note per Claude' }).fill('ritornello più carico')
+  const testo = manda.getByRole('textbox', { name: 'Il testo per Claude' })
+  await expect(testo).toHaveValue(/^# Ciao Claude!/)
+  await expect(testo).toHaveValue(/note per claude: ritornello più carico\nbpm: 90\n/)
+  await expect(testo).toHaveValue(/\nkick: X \. \. \. \| /)
+  if (info.project.name === 'computer') {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await manda.getByRole('button', { name: 'Copia il testo' }).click()
+    await expect(manda.getByRole('status')).toHaveText(/^Copiato!/)
+    // gli appunti di Windows scrivono gli a capo come \r\n
+    const appunti = await page.evaluate(() => navigator.clipboard.readText())
+    expect(appunti.replace(/\r\n/g, '\n')).toBe(await testo.inputValue())
+  }
+  // la nota viaggia anche nel file
+  const download = page.waitForEvent('download')
+  await manda.getByRole('button', { name: 'Scarica anche il file .json' }).click()
+  const json = JSON.parse(await readFile(await (await download).path(), 'utf8'))
+  expect(json).toMatchObject({ schemaVersion: 7, note: 'ritornello più carico' })
+  await page.waitForTimeout(800) // il lavoro in corso si salva da solo dopo 0,4 s
+  await apri(page)
+  await apriDalFile(page, 'Manda a Claude…')
+  await expect(manda.getByRole('textbox', { name: 'Note per Claude' })).toHaveValue('ritornello più carico')
+  expect(errori).toEqual([])
+})
+
+test('Importa da Claude: un testo sbagliato lo dice, Controlla mostra cosa cambia, Usa questa versione e Annulla', async ({
+  page,
+}) => {
+  const errori = raccogliErrori(page)
+  await apri(page)
+  await salvaConNome(page, 'Prova Claude')
+  await apriDalFile(page, 'Importa da Claude…')
+  const importa = finestra(page, 'Importa da Claude')
+  const risposta = importa.getByRole('textbox', { name: 'La risposta di Claude' })
+  await risposta.fill('Ciao, ecco il beat!')
+  await importa.getByRole('button', { name: 'Controlla' }).click()
+  await expect(importa.getByRole('alert')).toHaveText(/^Non trovo un beat di Radici/)
+
+  await risposta.fill(RISPOSTA)
+  await importa.getByRole('button', { name: 'Controlla' }).click()
+  const cambia = importa.getByRole('region', { name: 'Cosa cambia' })
+  // il fuoco va sul risultato: VoiceOver lo legge subito
+  await expect(cambia.getByRole('heading', { name: 'Cosa cambia rispetto al tuo beat' })).toBeFocused()
+  await expect(cambia.getByRole('listitem')).toHaveText(['Velocità: 90 → 96 BPM', 'Pattern A, Kick: 3 → 4 colpi'])
+  // l'ascolto non tocca il beat
+  await expect(step(page, 'Kick', 5)).toHaveAttribute('aria-pressed', 'false')
+
+  await cambia.getByRole('button', { name: 'Usa questa versione' }).click()
+  await expect(importa).toBeHidden()
+  await expect(velocita(page)).toHaveText('96 BPM')
+  await expect(step(page, 'Kick', 5)).toHaveAttribute('aria-pressed', 'true')
+  await expect(barraBeat(page)).toHaveAccessibleName('Prova Claude, salvato. Apri I miei beat')
+
+  await page.getByRole('button', { name: 'Annulla', exact: true }).click()
+  await expect(velocita(page)).toHaveText('90 BPM')
+  await expect(step(page, 'Kick', 5)).toHaveAttribute('aria-pressed', 'false')
+
+  // la versione di prima e quella di Claude restano in Versioni
+  await apriDalFile(page, 'Versioni del beat…')
+  // "Prima di Claude" uguale all'ultimo Salva non si ripete: la versione di prima è quella salvata
+  const righe = finestra(page, 'Versioni del beat').getByRole('listitem')
+  await expect(righe).toHaveCount(2)
+  await expect(righe.nth(0)).toContainText('Da Claude')
+  await expect(righe.nth(1)).toContainText('Salvato')
+  expect(errori).toEqual([])
+})
+
+test('Versioni: nascono salvando, Torna a questa rimette quella vecchia; un beat mai salvato lo spiega', async ({ page }) => {
+  await apri(page)
+  await apriDalFile(page, 'Versioni del beat…')
+  const versioni = finestra(page, 'Versioni del beat')
+  await expect(versioni).toContainText('Le versioni nascono quando salvi il beat')
+  await page.keyboard.press('Escape')
+
+  await salvaConNome(page, 'Due versioni')
+  await step(page, 'Clap', 3).click()
+  await page.getByRole('button', { name: 'Salva', exact: true }).click()
+  await expect(page.locator('.avviso')).toHaveText('Salvato')
+
+  await apriDalFile(page, 'Versioni del beat…')
+  const righe = versioni.getByRole('listitem')
+  await expect(righe).toHaveCount(2)
+  await expect(righe.nth(0)).toContainText('uguale al beat aperto')
+  await expect(righe.nth(0).getByRole('button', { name: 'Torna a questa' })).toBeDisabled()
+  await righe.nth(1).getByRole('button', { name: 'Torna a questa' }).click()
+  await expect(versioni).toBeHidden()
+  await expect(step(page, 'Clap', 3)).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.avviso')).toHaveText(/^Versione rimessa/)
+  await expect(barraBeat(page)).toHaveAccessibleName('Due versioni, non salvato. Apri I miei beat')
 })

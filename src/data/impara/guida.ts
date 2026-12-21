@@ -87,6 +87,15 @@ export const CAPITOLI: Capitolo[] = [
       'Ogni tanto scarica il file del beat: è la copia di sicurezza.',
     ],
   },
+  {
+    id: 'claude',
+    titolo: 'Lavorare con Claude',
+    testo: [
+      'Claude non può sentire il beat, ma sa leggerlo nota per nota. Nel menu File tocca "Manda a Claude…", scrivi nelle Note per Claude cosa vuoi (per esempio "ritornello più carico nel pattern B"), poi "Copia il testo" e incollalo nella chat di Claude.',
+      'Claude risponde con il beat modificato. Copia la sua risposta, torna in Radici e tocca File, "Importa da Claude…", Incolla e Controlla: vedi cosa cambia, e con "Senti prima" lo ascolti senza toccare il tuo beat.',
+      '"Usa questa versione" la mette al posto della tua, ma la tua non si perde: resta in "Versioni del beat…", come le foto di un quadro mentre lo dipingi. Anche ↶ la toglie subito.',
+    ],
+  },
 ]
 
 /** Una tappa del giro guidato: il tasto con data-tour = id si illumina */

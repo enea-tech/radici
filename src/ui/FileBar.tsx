@@ -7,9 +7,11 @@ import { sixteenthSeconds } from '../core/soundMath'
 import { useBeat } from '../state/useBeat'
 import { listBeats, type SavedBeat } from '../storage/db'
 import { projectBlob, readProjectFile, safeFileName, saveFile } from '../storage/files'
+import { ImportaDaClaude, MandaAClaude } from './Claude'
 import { Sheet } from './Sheet'
+import { Versioni } from './Versioni'
 
-type Foglio = null | 'beat' | 'salva' | 'copia' | 'file' | 'esporta'
+type Foglio = null | 'beat' | 'salva' | 'copia' | 'file' | 'esporta' | 'manda' | 'importa' | 'versioni'
 type Avvisa = (testo: string, errore?: boolean) => void
 
 const ERRORE_MAGAZZINO = 'Il telefono non mi lascia salvare nell’app. Usa File, poi “Scarica il file del progetto”.'
@@ -134,7 +136,7 @@ export function FileBar() {
         type="button"
         className="tasto-testo"
         data-tour="file"
-        data-aiuto="File: beat nuovo, salva con nome, scarica o apri il file del beat, esporta l’audio in WAV."
+        data-aiuto="File: beat nuovo, salva con nome, file del beat, audio WAV, Manda a Claude, Importa da Claude e Versioni."
         onClick={() => setFoglio('file')}
       >
         File
@@ -187,10 +189,34 @@ export function FileBar() {
           <button type="button" className="tasto-testo" onClick={() => setFoglio('beat')}>
             I miei beat…
           </button>
+          <button
+            type="button"
+            className="tasto-testo"
+            data-aiuto="Copia il beat come testo, con la tua richiesta, da incollare nella chat di Claude."
+            onClick={() => setFoglio('manda')}
+          >
+            Manda a Claude…
+          </button>
+          <button
+            type="button"
+            className="tasto-testo"
+            data-aiuto="Incolla la risposta di Claude: vedi cosa cambia, la senti e la tieni come nuova versione."
+            onClick={() => setFoglio('importa')}
+          >
+            Importa da Claude…
+          </button>
+          <button
+            type="button"
+            className="tasto-testo"
+            data-aiuto="Le versioni salvate di questo beat: ascoltale e torna a quella che vuoi."
+            onClick={() => setFoglio('versioni')}
+          >
+            Versioni del beat…
+          </button>
         </div>
         <p className="aiuto">
           Il file del progetto si riapre in Radici su un altro telefono o computer. L’audio WAV si ascolta ovunque e si
-          manda su WhatsApp.
+          manda su WhatsApp. Claude non sente l’audio, ma legge il beat come testo: per questo c’è “Manda a Claude”.
         </p>
         <div className="foglio__azioni">
           <span />
@@ -201,6 +227,21 @@ export function FileBar() {
       </Sheet>
       <Sheet open={foglio === 'esporta'} title="Esporta audio" onClose={chiudi}>
         <Esporta chiudi={chiudi} avvisa={avvisa} />
+      </Sheet>
+      <Sheet open={foglio === 'manda'} title="Manda a Claude" onClose={chiudi}>
+        <MandaAClaude
+          chiudi={chiudi}
+          scarica={() => {
+            chiudi() // il messaggio "File pronto" si vede solo fuori dalla finestra
+            void scaricaProgetto(avvisa)
+          }}
+        />
+      </Sheet>
+      <Sheet open={foglio === 'importa'} title="Importa da Claude" onClose={chiudi}>
+        <ImportaDaClaude chiudi={chiudi} avvisa={avvisa} />
+      </Sheet>
+      <Sheet open={foglio === 'versioni'} title="Versioni del beat" onClose={chiudi}>
+        <Versioni chiudi={chiudi} avvisa={avvisa} />
       </Sheet>
     </div>
   )
