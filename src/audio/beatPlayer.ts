@@ -4,9 +4,8 @@ import { chordMidis, midiToNote, scaleChords } from '../core/music'
 import { fitToTrack, loopSteps, recordNote, trackBase } from '../core/parts'
 import { loopStep, VELOCITY_GAIN } from '../core/playback'
 import {
-  BAR_OPTIONS,
   getTrack,
-  isInstrument,
+  isDrum,
   STEP_COUNT,
   type ChannelId,
   type InstrumentId,
@@ -15,53 +14,82 @@ import {
   type Project,
 } from '../core/project'
 import { quantizeNote, unswing } from '../core/record'
+import { blockAt, patternView } from '../core/song'
 import { encodeWav } from '../core/wav'
 import { useBeat } from '../state/useBeat'
 import { createBand, playStep, type Band } from './band'
 import { isAudioSupported, unlockAudio } from './engine'
 import type { SirenType } from './dub'
-import { renderWav, TAIL_SECONDS } from './exportWav'
-import { findInstrument } from '../data/sounds'
-import { loadBank, loadInstrument } from './sampleBank'
-
-/** il contatore gira sul giro più lungo: ogni giro più corto ci sta un numero intero di volte */
-const COUNTER_STEPS = Math.max(...BAR_OPTIONS) * STEP_COUNT
+import { preloadSounds, renderSong, renderWav, TAIL_SECONDS } from './exportWav'
+import { loadBank } from './sampleBank'
+import { loadSample } from './sampler'
 
 let band: Band | null = null
 let preparing: Promise<Band> | null = null
 let transport: ReturnType<typeof Tone.getTransport> | null = null
+/** il contatore dei sedicesimi da Play: non torna mai a zero, i giri e la canzone si ripetono col resto della divisione */
 let nextStep = 0
+/** lo step del contatore da cui parte la canzone: acceso a beat fermo è 0, a beat che suona la battuta dopo */
+let songStart = 0
+/** il pattern che suona adesso nella canzone, e la versione del beat che la band ha nei circuiti */
+let songPattern: Project['pattern'] | null = null
+let playing: Project | null = null
 let starting = false // vale anche prima che lo stato diventi 'carica': due tocchi veloci su Play avviano una volta sola
 let exporting = false // durante l'export Tone usa il contesto offline: niente Play né Prova
+
+/** Il beat come lo suona la band: nella canzone è il pattern che sta suonando, se no quello aperto */
+const heard = (project: Project) => (songPattern ? patternView(project, songPattern) : project)
 
 function applyProject(project: Project) {
   if (!transport || !band) return
   transport.bpm.value = project.bpm
   transport.swing = project.swing / 100
-  band.update(project, 0.03)
+  playing = heard(project)
+  band.update(playing, 0.03)
 }
 
 // Tone chiama questa funzione circa 0,1 s prima, con l'orario esatto del sedicesimo (time)
 function onStep(time: number) {
-  const step = nextStep
-  nextStep = (nextStep + 1) % COUNTER_STEPS
-  const project = useBeat.getState().project
-  if (band) playStep(band, project, step, time)
-  const at = loopStep(project, step)
+  const step = nextStep++
+  const { project, playMode } = useBeat.getState()
+  const songStep = playMode === 'canzone' ? step - songStart : -1
+  let view = project
+  let n = step
+  let block = -1
+  if (songStep >= 0) {
+    const b = blockAt(project, songStep)
+    songPattern = b.id
+    view = patternView(project, b.id)
+    n = b.local
+    block = b.index
+  } else songPattern = null
+  if (band) {
+    // un altro pattern (o un'altra versione del beat): suoni e manopole cambiano proprio all'orario di questo step
+    if (view !== playing) band.update(view, 0.005, time)
+    playing = view
+    playStep(band, view, n, time)
+  }
+  const at = songStep >= 0 ? n : loopStep(project, step)
   // la luce si accende quando il suono esce davvero, non quando viene programmato;
   // dopo Stop una luce già in coda non deve riaccendersi
   Tone.getDraw().schedule(() => {
-    if (useBeat.getState().audio === 'suona') useBeat.setState({ playhead: at })
+    if (useBeat.getState().audio === 'suona') useBeat.setState({ playhead: at, songBlock: block })
   }, time)
+}
+
+/** Suona la canzone o ripete il pattern aperto. A beat che suona la canzone parte dall'inizio alla battuta dopo */
+export function setSongMode(on: boolean) {
+  const { audio } = useBeat.getState()
+  songStart = audio === 'suona' ? Math.ceil(nextStep / STEP_COUNT) * STEP_COUNT : 0
+  // Registra scrive nel pattern aperto: con la canzone si spegne
+  useBeat.setState(on ? { playMode: 'canzone', recording: false } : { playMode: 'pattern', songBlock: -1 })
 }
 
 /** Carica i suoni e costruisce la band una volta sola, anche se Play e Prova arrivano insieme */
 function prepare(): Promise<Band> {
   preparing ??= (async () => {
-    // anche i campioni degli strumenti del beat aperto, così il primo Play non parte muto (senza rete: i synth)
-    const { bass, chords, lead } = useBeat.getState().project
-    const instruments = [bass.sound, chords.sound, lead.sound].map(findInstrument)
-    const [bank] = await Promise.all([loadBank(), ...instruments.map((i) => i && loadInstrument(i).catch(() => undefined))])
+    // anche i campioni degli strumenti e del sampler di tutta la canzone, così il primo Play non parte muto (senza rete: i synth)
+    const [bank] = await Promise.all([loadBank(), preloadSounds(useBeat.getState().project).catch(() => undefined)])
     band = await createBand(bank)
     // il transport si fissa ora: durante l'export Tone.getTransport() darebbe quello offline
     transport = Tone.getTransport()
@@ -96,6 +124,7 @@ export async function play() {
     if (!band) useBeat.setState({ audio: 'carica' })
     await prepare()
     nextStep = 0
+    songStart = 0
     Tone.getTransport().start('+0.05')
     useBeat.setState({ audio: 'suona' })
   } catch (error) {
@@ -118,13 +147,18 @@ function stopBeat() {
   Tone.getTransport().stop()
   Tone.getDraw().cancel()
   band?.releaseAll(Tone.now())
-  useBeat.setState({ audio: 'spento', playhead: -1, recording: false })
+  // da fermo la band torna sul pattern aperto: è quello che si sente con i pad, la tastiera e Prova
+  songPattern = null
+  applyProject(useBeat.getState().project)
+  useBeat.setState({ audio: 'spento', playhead: -1, recording: false, songBlock: -1 })
 }
 
 /** Il tasto Registra: acceso fa partire il beat se è fermo; spento lascia suonare il beat */
 export function toggleRecording() {
   const { recording, audio } = useBeat.getState()
   if (exporting) return // durante l'export il beat non parte: Registra resterebbe acceso a vuoto
+  // si registra sul pattern aperto, che si ripete: la canzone si spegne
+  if (!recording) setSongMode(false)
   useBeat.setState({ recording: !recording })
   if (!recording && audio !== 'suona') void play()
 }
@@ -153,11 +187,23 @@ async function soundNow(play: (band: Band, project: Project, time: number) => vo
 /** Il tasto Prova: suona una volta il suono della traccia (per gli strumenti la nota o l'accordo di casa) */
 export function preview(id: ChannelId) {
   return soundNow((band, project, time) => {
-    if (!isInstrument(id)) {
+    if (isDrum(id)) {
       band.drums.trigger({ trackId: id, sound: getTrack(project, id).sound, velocity: 3, roll: 1 }, time)
+    } else if (id === 'sampler') {
+      band.sampler.trigger(0, 1, time, project.sampler)
     } else if (id === 'chords') {
       band.chords.preview(chordMidis(project.chords.slots.find(Boolean) ?? scaleChords(project.key)[0]), time, 0.8, 0.8)
     } else band[id].preview([trackBase(project.key, id)], time, 0.6, 1)
+  })
+}
+
+/** Un pad del sampler toccato a mano: suona il pezzo del pattern aperto, anche a beat fermo */
+export function playPad(pad: number) {
+  return soundNow((band, project, time) => {
+    if (!project.sampler.sound) return
+    // il suono appena scelto potrebbe essere ancora da decodificare: si sente dal tocco dopo
+    void loadSample(project.sampler.sound).catch(() => undefined)
+    band.sampler.trigger(pad, 1, time, project.sampler)
   })
 }
 
@@ -333,15 +379,16 @@ async function finishMixRecording() {
 /** Il WAV registrato è stato salvato o lasciato: si torna pronti per una registrazione nuova */
 export const clearMixRecording = () => useBeat.setState({ mixRec: 'spento', mixWav: null })
 
-/** Ferma il beat e lo calcola in WAV: le battute richieste più 2 secondi di coda */
-export async function exportAudio(bars: number): Promise<Blob> {
+/** Ferma il beat e lo calcola in WAV: le battute richieste (del pattern aperto) o tutta la canzone, più 2 secondi di coda */
+export async function exportAudio(bars: number | 'canzone'): Promise<Blob> {
   // Play appena toccato: la band si sta costruendo nel contesto dal vivo e l'export lo cambierebbe a metà
   if (exporting || starting || recorder) throw new Error('Audio occupato: riprova tra un attimo')
   stop()
   exporting = true
   try {
     await preparing?.catch(() => undefined) // una Prova che sta preparando la band finisce prima
-    return await renderWav(useBeat.getState().project, bars)
+    const project = useBeat.getState().project
+    return await (bars === 'canzone' ? renderSong(project) : renderWav(project, bars))
   } finally {
     exporting = false
   }

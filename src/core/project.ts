@@ -2,7 +2,7 @@
 // Ogni funzione restituisce un progetto nuovo e non tocca quello vecchio.
 import type { Key, ScaleId } from './music'
 
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 export const STEP_COUNT = 16
 export const BPM_MIN = 60
 export const BPM_MAX = 160
@@ -94,21 +94,45 @@ export interface Channel {
   solo: boolean
 }
 
-export interface DrumTrack extends Channel {
-  id: TrackId
+/** Una riga di 16 step: una traccia della batteria o un pad del sampler */
+export interface StepRow {
   steps: Velocity[]
   rolls: Roll[]
 }
+
+export interface DrumTrack extends Channel, StepRow {
+  id: TrackId
+}
+
+/** Il sampler: un tuo suono tagliato in pezzi, un pad per pezzo. sound = id del suono nel magazzino dell'app ('' = nessuno) */
+export interface SamplerTrack extends Channel {
+  sampleName: string
+  /** durata del suono in secondi */
+  sampleSeconds: number
+  /** dove parte ogni pezzo, in secondi: finisce dove parte il successivo (l'ultimo alla fine del suono) */
+  chops: number[]
+  /** una riga di step per pezzo */
+  pads: StepRow[]
+}
+
+export const PAD_COUNTS = [8, 16] as const
+/** il pezzo più corto: 10 ms */
+export const CHOP_MIN = 0.01
+/** un suono del sampler dura al massimo un minuto */
+export const SAMPLE_MAX_SECONDS = 60
 
 /** Le tracce suonate (non batteria) */
 export const INSTRUMENT_IDS = ['bass', 'chords', 'lead'] as const
 export type InstrumentId = (typeof INSTRUMENT_IDS)[number]
 /** Le tracce a note singole, scritte nel piano roll: basso e melodia */
 export type NoteTrackId = 'bass' | 'lead'
-/** Una traccia qualsiasi: della batteria o uno strumento */
-export type ChannelId = TrackId | InstrumentId
+/** Una traccia qualsiasi: della batteria, uno strumento o il sampler */
+export type ChannelId = TrackId | InstrumentId | 'sampler'
+/** Una riga di step: una traccia della batteria o un pad del sampler (numero da 0) */
+export type RowId = TrackId | number
 
 export const isInstrument = (id: ChannelId): id is InstrumentId => (INSTRUMENT_IDS as readonly string[]).includes(id)
+export const isDrum = (id: ChannelId): id is TrackId => (TRACK_IDS as readonly string[]).includes(id)
 
 /** Una nota del basso o della melodia. pitch in inglese ("A2"), come il formato per Claude; start e length in step dall'inizio del giro */
 export interface Note {
@@ -156,6 +180,26 @@ export const DEFAULT_MIX: Mix = { reverb: 'sala', echoTime: '8n.', echoRepeats: 
 export const BAR_OPTIONS = [1, 2, 4] as const
 export type Bars = (typeof BAR_OPTIONS)[number]
 
+/** Le sezioni del beat: strofa, ritornello… */
+export const PATTERN_IDS = ['A', 'B', 'C', 'D'] as const
+export type PatternId = (typeof PATTERN_IDS)[number]
+/** la canzone più lunga: 32 blocchi */
+export const SONG_MAX = 32
+
+/** Di ogni traccia, il pattern tiene suono, manopole e note; volume, mute e solo valgono per tutta la canzone */
+export type PatternPart<T extends Channel> = Omit<T, 'volume' | 'mute' | 'solo'>
+
+/** Il contenuto di un pattern: quello che cambia da una sezione all'altra */
+export interface PatternContent {
+  kit: string
+  bars: Bars
+  drums: PatternPart<DrumTrack>[]
+  bass: PatternPart<NoteTrack>
+  chords: PatternPart<ChordTrack>
+  lead: PatternPart<NoteTrack>
+  sampler: PatternPart<SamplerTrack>
+}
+
 export interface Project {
   schemaVersion: typeof SCHEMA_VERSION
   name: string
@@ -170,7 +214,14 @@ export interface Project {
   bass: NoteTrack
   chords: ChordTrack
   lead: NoteTrack
+  sampler: SamplerTrack
   mix: Mix
+  /** il pattern aperto: le tracce qui sopra sono il suo contenuto */
+  pattern: PatternId
+  /** gli altri pattern; quello aperto qui non c'è, e uno che manca è vuoto */
+  patterns: Partial<Record<PatternId, PatternContent>>
+  /** la canzone: i pattern in fila, ognuno suona una volta il suo giro */
+  song: PatternId[]
 }
 
 /** Un kit: il suono e le manopole di ogni traccia */
@@ -278,8 +329,18 @@ export function createProject(): Project {
     bass: { ...emptyChannel('bass'), notes: [] },
     chords: { ...emptyChannel('chords'), slots: [null, null], rhythm: DEFAULT_RHYTHM },
     lead: { ...emptyChannel('lead'), notes: [] },
+    sampler: emptySampler(),
     mix: DEFAULT_MIX,
+    pattern: 'A',
+    patterns: {},
+    song: ['A'],
   }
+}
+
+export const emptyRow = (): StepRow => ({ steps: Array<Velocity>(STEP_COUNT).fill(0), rolls: Array<Roll>(STEP_COUNT).fill(1) })
+
+export function emptySampler(): SamplerTrack {
+  return { sound: '', settings: DEFAULT_SETTINGS, volume: DEFAULT_VOLUME, mute: false, solo: false, sampleName: '', sampleSeconds: 0, chops: [], pads: [] }
 }
 
 /** Porta qualsiasi valore nei limiti del mix: lo usano setMix e la lettura dei file */
@@ -304,11 +365,11 @@ export function emptyChannel(id: InstrumentId): Channel {
 }
 
 export function getChannel(project: Project, id: ChannelId): Channel {
-  return isInstrument(id) ? project[id] : getTrack(project, id)
+  return isDrum(id) ? getTrack(project, id) : project[id]
 }
 
-/** Tutte le tracce, batteria e strumenti: servono a mute e solo */
-export const allChannels = (project: Project): Channel[] => [...project.drums.tracks, project.bass, project.chords, project.lead]
+/** Tutte le tracce, batteria, strumenti e sampler: servono a mute e solo */
+export const allChannels = (project: Project): Channel[] => [...project.drums.tracks, project.bass, project.chords, project.lead, project.sampler]
 
 export function getTrack(project: Project, id: TrackId): DrumTrack {
   const track = project.drums.tracks.find((t) => t.id === id)
@@ -328,8 +389,28 @@ function updateTrack(project: Project, id: TrackId, change: (t: DrumTrack) => Pa
 }
 
 function updateChannel(project: Project, id: ChannelId, change: (c: Channel) => Partial<Channel>): Project {
-  if (isInstrument(id)) return { ...project, [id]: { ...project[id], ...change(project[id]) } }
-  return updateTrack(project, id, change)
+  if (isDrum(id)) return updateTrack(project, id, change)
+  return { ...project, [id]: { ...project[id], ...change(project[id]) } }
+}
+
+export function getRow(project: Project, id: RowId): StepRow {
+  if (typeof id !== 'number') return getTrack(project, id)
+  const pad = project.sampler.pads[id]
+  if (!pad) throw new Error(`Pad inesistente: ${id}`)
+  return pad
+}
+
+/** Come getRow, ma un pad che non c'è più (da 16 a 8 pezzi) dà undefined invece di un errore: serve a chi disegna */
+export const findRow = (project: Project, id: RowId): StepRow | undefined =>
+  typeof id === 'number' ? project.sampler.pads[id] : getTrack(project, id)
+
+/** La traccia del mixer di una riga di step: i pad sono tutti del sampler */
+export const rowChannel = (id: RowId): ChannelId => (typeof id === 'number' ? 'sampler' : id)
+
+function updateRow(project: Project, id: RowId, change: (r: StepRow) => Partial<StepRow>): Project {
+  if (typeof id !== 'number') return updateTrack(project, id, change)
+  getRow(project, id)
+  return { ...project, sampler: { ...project.sampler, pads: project.sampler.pads.map((p, i) => (i === id ? { ...p, ...change(p) } : p)) } }
 }
 
 function checkStep(step: number) {
@@ -339,14 +420,14 @@ function checkStep(step: number) {
 const replaceAt = <T>(list: T[], index: number, value: T) => list.map((v, i) => (i === index ? value : v))
 
 /** Tocco breve: acceso (forte) o spento */
-export function toggleStep(project: Project, id: TrackId, step: number): Project {
-  const on = getTrack(project, id).steps[step] > 0
+export function toggleStep(project: Project, id: RowId, step: number): Project {
+  const on = getRow(project, id).steps[step] > 0
   return setVelocity(project, id, step, on ? 0 : 3)
 }
 
-export function setVelocity(project: Project, id: TrackId, step: number, velocity: Velocity): Project {
+export function setVelocity(project: Project, id: RowId, step: number, velocity: Velocity): Project {
   checkStep(step)
-  return updateTrack(project, id, (t) => ({
+  return updateRow(project, id, (t) => ({
     steps: replaceAt(t.steps, step, velocity),
     // uno step spento non tiene la raffica
     rolls: velocity === 0 ? replaceAt(t.rolls, step, 1 as Roll) : t.rolls,
@@ -354,9 +435,9 @@ export function setVelocity(project: Project, id: TrackId, step: number, velocit
 }
 
 /** Sceglie la raffica; se lo step era spento lo accende a forte */
-export function setRoll(project: Project, id: TrackId, step: number, roll: Roll): Project {
+export function setRoll(project: Project, id: RowId, step: number, roll: Roll): Project {
   checkStep(step)
-  return updateTrack(project, id, (t) => ({
+  return updateRow(project, id, (t) => ({
     steps: t.steps[step] === 0 ? replaceAt(t.steps, step, 3 as Velocity) : t.steps,
     rolls: replaceAt(t.rolls, step, roll),
   }))
@@ -432,8 +513,9 @@ export function isKitCustomized(project: Project, kit: Kit): boolean {
   })
 }
 
-/** Riporta suono e manopole di una traccia a quelli del kit (gli strumenti tornano a quelli di partenza) */
+/** Riporta suono e manopole di una traccia a quelli del kit (gli strumenti tornano a quelli di partenza, il sampler tiene il suo suono) */
 export function resetSound(project: Project, id: ChannelId, kit: Kit): Project {
+  if (id === 'sampler') return updateChannel(project, id, () => ({ settings: DEFAULT_SETTINGS }))
   if (isInstrument(id)) return updateChannel(project, id, () => ({ sound: INSTRUMENT_SOUNDS[id], settings: INSTRUMENT_SETTINGS[id] }))
   return updateTrack(project, id, () => ({ sound: kit.sounds[id], settings: kitSettings(kit, id) }))
 }

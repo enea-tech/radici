@@ -1,14 +1,17 @@
 import { useCallback, useState } from 'react'
 import { isAudioSupported } from './audio/engine'
-import { STEP_COUNT, type ChannelId, type TrackId } from './core/project'
+import { STEP_COUNT, type ChannelId, type RowId } from './core/project'
 import { GROOVES } from './data/grooves'
 import { useBeat, type AudioStatus } from './state/useBeat'
 import { Accordi } from './ui/Accordi'
+import { Canzone } from './ui/Canzone'
 import { Credits } from './ui/Credits'
 import { Dub } from './ui/Dub'
 import { FileBar } from './ui/FileBar'
 import { Mixer } from './ui/Mixer'
+import { AnnullaRipeti, PatternBar } from './ui/PatternBar'
 import { PianoRoll } from './ui/PianoRoll'
+import { Sampler } from './ui/Sampler'
 import { Sheet } from './ui/Sheet'
 import { SoundSheet } from './ui/SoundSheet'
 import { StepGrid } from './ui/StepGrid'
@@ -62,12 +65,13 @@ function NotaGroove({ sceglie, onSceglie }: NotaProps) {
   )
 }
 
-type Vista = 'batteria' | 'basso' | 'accordi' | 'melodia' | 'mixer' | 'dub'
+type Vista = 'batteria' | 'basso' | 'accordi' | 'melodia' | 'sampler' | 'mixer' | 'dub'
 const VISTE: { id: Vista; nome: string }[] = [
   { id: 'batteria', nome: 'Batteria' },
   { id: 'basso', nome: 'Basso' },
   { id: 'accordi', nome: 'Accordi' },
   { id: 'melodia', nome: 'Melodia' },
+  { id: 'sampler', nome: 'Sampler' },
   { id: 'mixer', nome: 'Mixer' },
   { id: 'dub', nome: 'Dub' },
 ]
@@ -82,6 +86,7 @@ export default function App() {
   const [crediti, setCrediti] = useState(false)
   const [sceglie, setSceglie] = useState(false)
   const [suono, setSuono] = useState<ChannelId | null>(null)
+  const [canzone, setCanzone] = useState(false)
   const bars = useBeat((s) => s.project.bars)
 
   // pagina e battuta dello step che suona: cambiano solo due volte per battuta
@@ -96,7 +101,7 @@ export default function App() {
     battutaVista = Math.floor(notaMenu / STEP_COUNT)
   }
 
-  const apriMenu = useCallback((id: TrackId, step: number) => setMenu({ id, step }), [])
+  const apriMenu = useCallback((id: RowId, step: number) => setMenu({ id, step }), [])
   const chiudiMenu = useCallback(() => setMenu(null), [])
   // dal menu dello step si passa alla scheda Suono: una finestra alla volta
   const apriSuono = useCallback((id: ChannelId) => {
@@ -128,6 +133,8 @@ export default function App() {
         <TempoFields />
       </header>
 
+      <PatternBar segui={segui} onScelta={() => setSegui(false)} onCanzone={() => setCanzone(true)} />
+
       <div className="barra">
         <div className="segmenti segmenti--vista" role="group" aria-label="Cosa vedere">
           {VISTE.map((v) => (
@@ -153,6 +160,7 @@ export default function App() {
             Segui
           </button>
         </div>
+        <AnnullaRipeti />
       </div>
 
       <main className="pannelli">
@@ -179,6 +187,13 @@ export default function App() {
           onMenu={setNotaMenu}
           onSound={() => setSuono('lead')}
         />
+        <Sampler
+          attivo={vista === 'sampler'}
+          page={paginaVista}
+          onMenu={apriMenu}
+          onTap={sceglie ? apriMenu : undefined}
+          onSound={apriSuono}
+        />
         <Mixer onSound={apriSuono} />
         <Dub attivo={vista === 'dub'} />
       </main>
@@ -191,6 +206,7 @@ export default function App() {
 
       <StepMenu target={menu} onClose={chiudiMenu} onSound={apriSuono} />
       <SoundSheet id={suono} onClose={() => setSuono(null)} />
+      <Canzone open={canzone} onClose={() => setCanzone(false)} />
       <Sheet open={crediti} title="Crediti" onClose={() => setCrediti(false)}>
         <Credits />
         <div className="foglio__azioni">

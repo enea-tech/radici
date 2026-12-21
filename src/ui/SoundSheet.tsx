@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { preview } from '../audio/beatPlayer'
 import { isAudible } from '../core/playback'
 import {
+  DEFAULT_SETTINGS,
   DEFAULT_VOLUME,
   getChannel,
   INSTRUMENT_SETTINGS,
@@ -169,14 +170,17 @@ function Scheda({ id, onClose }: { id: ChannelId; onClose: () => void }) {
   const [scelta, setScelta] = useState<KnobKey>('volume')
   const [avanzate, setAvanzate] = useState(false)
   const avanzateId = useId()
-  const base = strumento ? INSTRUMENT_SETTINGS[id] : kitSettings(kit, id)
+  const sampler = id === 'sampler'
+  const sampleName = useBeat((s) => s.project.sampler.sampleName)
+  const base = sampler ? DEFAULT_SETTINGS : strumento ? INSTRUMENT_SETTINGS[id] : kitSettings(kit, id)
   const set = track.settings
 
   const valore = (k: KnobKey) => (k === 'volume' ? Math.round(track.volume * 100) : set[k])
   const limiti = (k: KnobKey) => (k === 'volume' ? { min: 0, max: 100 } : SETTING_LIMITS[k])
   const partenza = (k: KnobKey) => (k === 'volume' ? DEFAULT_VOLUME * 100 : base[k])
+  // una manopola girata tutta d'un fiato è un passo solo di Annulla
   const cambia = (k: KnobKey, v: number) =>
-    edit((p) => (k === 'volume' ? setTrackVolume(p, id, v / 100) : setSoundSetting(p, id, k, v)))
+    edit((p) => (k === 'volume' ? setTrackVolume(p, id, v / 100) : setSoundSetting(p, id, k, v)), `${id}:${k}`)
 
   const manopole = (defs: KnobDef[]) => (
     <div className="manopole">
@@ -231,6 +235,11 @@ function Scheda({ id, onClose }: { id: ChannelId; onClose: () => void }) {
   return (
     <>
       <div className="scheda__suono">
+        {sampler ? (
+          <p className="scheda__campo">
+            <span className="campo__nome">Suono</span> {sampleName || 'nessuno'}: si cambia nella vista Sampler.
+          </p>
+        ) : (
         <label className="scheda__campo">
           <span className="campo__nome">Suono</span>
           <select
@@ -258,6 +267,7 @@ function Scheda({ id, onClose }: { id: ChannelId; onClose: () => void }) {
                 ))}
           </select>
         </label>
+        )}
         <button type="button" className="tasto-testo tasto-testo--pieno" onClick={() => void preview(id)}>
           Prova
         </button>
@@ -318,7 +328,9 @@ function Scheda({ id, onClose }: { id: ChannelId; onClose: () => void }) {
         <button
           type="button"
           className="tasto-testo"
-          aria-label={strumento ? 'Ripristina il suono di partenza' : `Ripristina il suono del kit ${kit.name}`}
+          aria-label={
+            sampler ? 'Ripristina le manopole di partenza' : strumento ? 'Ripristina il suono di partenza' : `Ripristina il suono del kit ${kit.name}`
+          }
           onClick={() => edit((p) => resetSound(p, id, kit))}
         >
           Ripristina

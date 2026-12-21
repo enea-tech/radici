@@ -45,7 +45,7 @@ export function TempoFields() {
             min={BPM_MIN}
             max={BPM_MAX}
             valueText={`${bpm} BPM`}
-            onChange={(v) => edit((p) => setBpm(p, v))}
+            onChange={(v) => edit((p) => setBpm(p, v), 'bpm')}
           />
           <button type="button" className="tasto" aria-label="Più veloce" onClick={() => edit((p) => setBpm(p, p.bpm + 1))}>
             +
@@ -67,7 +67,7 @@ export function TempoFields() {
             min={0}
             max={100}
             valueText={`${swing}%`}
-            onChange={(v) => edit((p) => setSwing(p, v))}
+            onChange={(v) => edit((p) => setSwing(p, v), 'swing')}
           />
           <button type="button" className="tasto" aria-label="Più swing" onClick={() => edit((p) => setSwing(p, p.swing + 5))}>
             +

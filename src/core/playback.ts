@@ -27,6 +27,22 @@ export function whoPlays(project: Project, step: number): Hit[] {
   })
 }
 
+export interface PadHit {
+  pad: number
+  velocity: 1 | 2 | 3
+  roll: Roll
+}
+
+/** I pad del sampler che suonano in uno step (0-15) */
+export function padsPlaying(project: Project, step: number): PadHit[] {
+  const s = project.sampler
+  if (!s.sound || !isAudible(project, s)) return []
+  return s.pads.flatMap((row, pad) => {
+    const velocity = row.steps[step]
+    return velocity ? [{ pad, velocity, roll: row.rolls[step] }] : []
+  })
+}
+
 /**
  * Durata vera di uno step con lo swing di Tone: i sedicesimi dispari partono in ritardo
  * di 2/3 × swing, quindi gli step pari si allungano e i dispari si accorciano.

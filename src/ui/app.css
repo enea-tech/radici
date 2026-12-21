@@ -276,25 +276,26 @@ select {
   padding: 0 6px;
 }
 
-/* sei viste su un iPhone: tasti da circa 57 px, scritta un po' più piccola */
-@media (max-width: 480px) {
-  .segmenti--vista button {
-    min-width: 0;
-    padding: 0 1px;
-    font-size: 0.8125rem;
+/* sette viste sul telefono: due file, 4 sopra e 3 sotto, tasti da circa 90 px con la scritta intera */
+@media (max-width: 699.98px) {
+  .segmenti--vista {
+    flex-wrap: wrap;
   }
-}
 
-/* iPhone SE di prima serie (320 px): tasti da 48 px, "Batteria" ci sta solo un po' più piccola */
-@media (max-width: 359.98px) {
   .segmenti--vista button {
-    font-size: 0.75rem;
+    flex: 1 1 calc(25% - 2px);
+    min-width: 0;
+    padding: 0 2px;
   }
 }
 
 @media (min-width: 700px) {
   .segmenti--vista {
     flex: 0 1 auto;
+  }
+
+  .segmenti--vista button {
+    padding: 0 14px;
   }
 }
 
@@ -566,7 +567,7 @@ select {
 
 .kit {
   display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 8px;
 }
@@ -576,6 +577,7 @@ select {
 .app:not([data-vista='basso']) .pannello-basso,
 .app:not([data-vista='accordi']) .pannello-accordi,
 .app:not([data-vista='melodia']) .pannello-melodia,
+.app:not([data-vista='sampler']) .pannello-sampler,
 .app:not([data-vista='dub']) .pannello-dub {
   display: none;
 }
@@ -1719,4 +1721,185 @@ input[type='text'] {
 /* righe d'aiuto leggibili anche sullo schermo largo */
 .pannello-dub .aiuto {
   max-width: 70ch;
+}
+
+/* ---------- Fase 5: pattern, canzone, sampler ---------- */
+.pattern-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.segmenti--pattern button {
+  position: relative;
+  font-weight: 700;
+}
+
+/* le lettere dei pattern vuoti restano tenui, quelle con note si leggono bene */
+.segmenti--pattern button:not([data-vuoto]) {
+  color: var(--pietra);
+}
+
+.segmenti--pattern button[data-vuoto] {
+  font-weight: 400;
+}
+
+/* il puntino sotto la lettera: il pattern che suona adesso */
+.segmenti--pattern button[data-suona]::after {
+  content: '';
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--luminaria);
+}
+
+.pattern-barra__canzone {
+  padding: 0 12px;
+}
+
+.pattern-barra__canzone[data-acceso] {
+  border-color: var(--luminaria);
+  color: var(--luminaria);
+  font-weight: 700;
+}
+
+.segmenti--annulla {
+  margin-left: auto;
+}
+
+.segmenti--annulla button {
+  font-size: 1.25rem;
+}
+
+.segmenti button[aria-disabled='true'],
+.scelta__opzioni button[aria-disabled='true'],
+.segmenti button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.canzone__fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.blocco {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--step-bordo);
+  border-radius: var(--raggio);
+  background: var(--fondale-alto);
+  font-size: 1.125rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.blocco__n {
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  font-size: 0.6875rem;
+  font-weight: 400;
+  color: var(--pietra);
+}
+
+.blocco[aria-pressed='true'] {
+  border: 2px solid var(--luminaria);
+}
+
+.blocco[data-ora] {
+  background: var(--luminaria);
+  color: var(--mare-notte);
+}
+
+.blocco[data-ora] .blocco__n {
+  color: var(--mare-notte);
+}
+
+/* scelto e che suona insieme: il bordo d'oro sparirebbe sul fondo d'oro */
+.blocco[data-ora][aria-pressed='true'] {
+  box-shadow: inset 0 0 0 3px var(--mare-notte);
+}
+
+.canzone__azioni {
+  display: flex;
+  gap: 6px;
+}
+
+.canzone__azioni .tasto-testo {
+  flex: 1;
+}
+
+.scelta__opzioni .scelta__largo {
+  grid-column: 1 / -1;
+  text-transform: none;
+}
+
+.pannello-sampler {
+  display: grid;
+  gap: 12px;
+}
+
+.sampler__fonte {
+  display: grid;
+  gap: 8px;
+}
+
+.sampler__nome {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.sampler__tasti,
+.sampler__taglio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sampler__tasti .registra {
+  margin-left: 0;
+}
+
+.onda {
+  display: block;
+  width: 100%;
+  height: 96px;
+  border-radius: 14px;
+  background: var(--fondale);
+  cursor: pointer;
+}
+
+.pad-campioni {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pad--campione {
+  min-height: 72px;
+  font-size: 1.125rem;
+}
+
+.pad--campione[data-scelto] {
+  border: 2px solid var(--luminaria);
+}
+
+@media (min-width: 700px) {
+  .pad-campioni {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
 }

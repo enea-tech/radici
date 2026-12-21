@@ -1,13 +1,14 @@
-// La band: batteria, basso, accordi e melodia sullo stesso mixer. La stessa per il beat dal vivo e per l'export,
+// La band: batteria, basso, accordi, melodia e sampler sullo stesso mixer. La stessa per il beat dal vivo e per l'export,
 // così il WAV suona come l'app.
 import { midiOf, NOTE_TRACKS } from '../core/parts'
-import { chordHitAt, noteStartAt, isAudible, spanSeconds, VELOCITY_GAIN } from '../core/playback'
+import { chordHitAt, noteStartAt, isAudible, padsPlaying, rollOffsets, spanSeconds, stepLength, VELOCITY_GAIN } from '../core/playback'
 import { STEP_COUNT, type Project } from '../core/project'
 import { sixteenthSeconds } from '../core/soundMath'
 import { findRhythm } from '../data/parts'
 import { createDrumKit, playDrums, type DrumKit } from './drumKit'
 import { createInstrumentTrack, type InstrumentTrack } from './instruments'
 import type { SampleBank } from './sampleBank'
+import { createSampler, type SamplerAudio } from './sampler'
 import { createMixer, type Mixer } from './strip'
 
 /** gli accordi stanno un passo dietro, in levare: un po' più piano del basso */
@@ -18,9 +19,11 @@ export interface Band {
   bass: InstrumentTrack
   chords: InstrumentTrack
   lead: InstrumentTrack
+  sampler: SamplerAudio
   /** master, effetti dub e VU */
   mixer: Mixer
-  update(project: Project, ramp?: number): void
+  /** time = da quando valgono suoni e manopole (cambio di pattern nella canzone); senza, da subito */
+  update(project: Project, ramp?: number, time?: number): void
   releaseAll(time: number): void
   dispose(): void
 }
@@ -32,24 +35,29 @@ export async function createBand(bank: SampleBank): Promise<Band> {
   const bass = createInstrumentTrack('bass', mixer)
   const chords = createInstrumentTrack('chords', mixer)
   const lead = createInstrumentTrack('lead', mixer)
+  const sampler = createSampler(mixer)
   const instruments = [bass, chords, lead]
   return {
     drums,
     bass,
     chords,
     lead,
+    sampler,
     mixer,
-    update(project, ramp = 0) {
-      drums.update(project, ramp)
-      for (const i of instruments) i.update(project, ramp)
+    update(project, ramp = 0, time) {
+      drums.update(project, ramp, time)
+      for (const i of instruments) i.update(project, ramp, time)
+      sampler.update(project, ramp, time)
       mixer.setMix(project.mix, project.bpm, ramp)
     },
     releaseAll(time) {
       for (const i of instruments) i.releaseAll(time)
+      sampler.releaseAll(time)
     },
     dispose() {
       drums.dispose()
       for (const i of instruments) i.dispose()
+      sampler.dispose()
       mixer.dispose()
     },
   }
@@ -68,6 +76,13 @@ function safely(play: () => void) {
 export function playStep(band: Band, project: Project, n: number, time: number) {
   playDrums(band.drums, project, n % STEP_COUNT, time)
   const sixteenth = sixteenthSeconds(project.bpm)
+  // i pad del sampler: come la batteria, una battuta che si ripete, con le raffiche
+  const step = n % STEP_COUNT
+  for (const hit of padsPlaying(project, step)) {
+    for (const offset of rollOffsets(hit.roll, stepLength(step, sixteenth, project.swing))) {
+      safely(() => band.sampler.trigger(hit.pad, VELOCITY_GAIN[hit.velocity], time + offset))
+    }
+  }
   for (const id of NOTE_TRACKS) {
     const note = noteStartAt(project, n, id)
     if (note && isAudible(project, project[id])) {

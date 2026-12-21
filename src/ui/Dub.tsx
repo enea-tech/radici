@@ -210,7 +210,7 @@ function Eco() {
           step={5}
           valueText={mix.echoRepeats === 0 ? 'una sola' : mix.echoRepeats >= 90 ? `${mix.echoRepeats}%, quasi infinite` : `${mix.echoRepeats}%`}
           selected={false}
-          onChange={(v) => edit((p) => setMix(p, 'echoRepeats', v))}
+          onChange={(v) => edit((p) => setMix(p, 'echoRepeats', v), 'mix:echoRepeats')}
           onSelect={() => undefined}
         />
       </div>
@@ -263,7 +263,7 @@ function Master({ attivo }: { attivo: boolean }) {
           step={5}
           valueText={`${volume}%`}
           selected={false}
-          onChange={(v) => edit((p) => setMix(p, 'volume', v / 100))}
+          onChange={(v) => edit((p) => setMix(p, 'volume', v / 100), 'mix:volume')}
           onSelect={() => undefined}
         />
         <Manopola
@@ -275,7 +275,7 @@ function Master({ attivo }: { attivo: boolean }) {
           step={5}
           valueText={mix.compress === 0 ? 'spenta' : `${mix.compress}%`}
           selected={false}
-          onChange={(v) => edit((p) => setMix(p, 'compress', v))}
+          onChange={(v) => edit((p) => setMix(p, 'compress', v), 'mix:compress')}
           onSelect={() => undefined}
         />
       </div>

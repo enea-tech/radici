@@ -14,8 +14,8 @@ const GLIDE_SECONDS = 0.09
 type Voice = Tone.MonoSynth | Tone.PolySynth | Tone.Sampler
 
 export interface InstrumentTrack {
-  /** porta nel suono volume, mute/solo, manopole e il suono scelto */
-  update(project: Project, ramp: number): void
+  /** porta nel suono volume, mute/solo, manopole e il suono scelto; time = da quando (cambio di pattern) */
+  update(project: Project, ramp: number, time?: number): void
   /** suona le note (numeri MIDI) del beat per duration secondi; il glide vale solo coi synth a una voce */
   play(midis: number[], time: number, duration: number, velocity: number, glide: boolean): void
   /** come play, ma con la voce "dal vivo": una prova non cancella le note del beat già programmate */
@@ -112,8 +112,9 @@ export function createInstrumentTrack(id: InstrumentId, mixer: Mixer): Instrumen
   let disposed = false
 
   const setVoice = (instrument: Instrument, samples: InstrumentSamples) => {
-    voice?.dispose()
-    live?.dispose()
+    // le note già programmate sulla voce vecchia (fine del pattern di prima) finiscono di suonare: si spegne dopo 4 s
+    const old = [voice, live]
+    if (voice || live) mixer.context.setTimeout(() => old.forEach((v) => v?.dispose()), 4)
     voice = buildVoice(instrument, samples, mixer.context).connect(strip.input)
     live = buildVoice(instrument, samples, mixer.context).connect(strip.input)
     held = null
@@ -136,10 +137,10 @@ export function createInstrumentTrack(id: InstrumentId, mixer: Mixer): Instrumen
   }
 
   const track: InstrumentTrack = {
-    update(project, ramp) {
+    update(project, ramp, time) {
       latest = project
       const ch = project[id]
-      strip.update(ch, isAudible(project, ch), ramp)
+      strip.update(ch, isAudible(project, ch), ramp, time)
       const instrument = findInstrument(ch.sound) ?? fallback
       if (instrument.id !== failed) failed = ''
       if (instrument.id === soundId) wanted = ''

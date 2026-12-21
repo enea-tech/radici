@@ -13,7 +13,15 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'computer', use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'computer',
+      use: {
+        ...devices['Desktop Chrome'],
+        // microfono finto di Chrome (un suono di prova), già permesso: serve al test del sampler
+        permissions: ['microphone'],
+        launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
+      },
+    },
     // Motore di Safari: controlla grafica e tocchi. Su Windows questo WebKit non ha l'audio web.
     { name: 'iphone-safari', use: { ...devices['iPhone 15'] } },
     // Stesso schermo e tocchi dell'iPhone, con il motore Chrome: qui si prova anche l'audio.

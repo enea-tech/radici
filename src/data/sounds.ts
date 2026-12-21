@@ -1,4 +1,4 @@
-import { isInstrument, type ChannelId, type InstrumentId, type TrackId } from '../core/project'
+import { isDrum, type ChannelId, type InstrumentId, type RowId, type TrackId } from '../core/project'
 import type { Catalog } from '../core/projectFile'
 import { CHORD_RHYTHMS } from './parts'
 
@@ -134,4 +134,7 @@ export const INSTRUMENT_NAMES: Record<InstrumentId, string> = { bass: 'Basso', c
 export const VELOCITY_NAMES = ['spento', 'piano', 'medio', 'forte'] as const
 
 /** Il nome di una traccia qualsiasi, batteria o strumento */
-export const channelName = (id: ChannelId) => (isInstrument(id) ? INSTRUMENT_NAMES[id] : TRACK_NAMES[id])
+export const channelName = (id: ChannelId) => (id === 'sampler' ? 'Sampler' : isDrum(id) ? TRACK_NAMES[id] : INSTRUMENT_NAMES[id])
+
+/** Il nome di una riga di step: traccia della batteria o pad del sampler */
+export const rowName = (id: RowId) => (typeof id === 'number' ? `Pad ${id + 1}` : TRACK_NAMES[id])

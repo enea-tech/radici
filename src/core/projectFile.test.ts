@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { addNote, applyProgression, setBars } from './parts'
 import { createProject, DEFAULT_MIX, DEFAULT_SOUNDS, getTrack, setMix, setRoll, setSoundSetting, setTrackSound, toggleStep } from './project'
 import { parseProject, ProjectFileError, projectToText, type Catalog } from './projectFile'
+import { setSample } from './chop'
+import { addBlock, openPattern } from './song'
 
 const catalogo: Catalog = {
   drums: new Set([...Object.values(DEFAULT_SOUNDS), '808-kick-lunga', 'darbuka']),
@@ -31,7 +33,7 @@ describe('parseProject', () => {
     delete v4.mix
     for (const t of v4.drums.tracks) for (const k of ['low', 'mid', 'high']) delete t.settings[k]
     const p = leggi(v4)
-    expect(p.schemaVersion).toBe(5)
+    expect(p.schemaVersion).toBe(6)
     expect(p.mix).toEqual(DEFAULT_MIX)
     expect(getTrack(p, 'kick').settings).toMatchObject({ tone: 40, low: 0, mid: 0, high: 0 })
   })
@@ -47,7 +49,7 @@ describe('parseProject', () => {
     v3.schemaVersion = 3
     delete v3.lead
     const p = leggi(v3)
-    expect(p.schemaVersion).toBe(5)
+    expect(p.schemaVersion).toBe(6)
     expect(p.lead).toEqual(createProject().lead)
     expect(p.bass.notes).toHaveLength(1)
   })
@@ -58,7 +60,7 @@ describe('parseProject', () => {
     for (const k of ['key', 'bars', 'bass', 'chords']) delete v2[k]
     v2.drums.tracks[0].steps[4] = 2
     const p = leggi(v2)
-    expect(p).toMatchObject({ schemaVersion: 5, key: { root: 'A', scale: 'minore' }, bars: 1 })
+    expect(p).toMatchObject({ schemaVersion: 6, key: { root: 'A', scale: 'minore' }, bars: 1 })
     expect(p.bass).toEqual(createProject().bass)
     expect(p.chords).toEqual(createProject().chords)
     expect(getTrack(p, 'kick').steps[4]).toBe(2)
@@ -100,7 +102,7 @@ describe('parseProject', () => {
     for (const t of v1.drums.tracks) delete t.settings
     v1.drums.tracks[0].steps[0] = 3
     const p = leggi(v1)
-    expect(p.schemaVersion).toBe(5)
+    expect(p.schemaVersion).toBe(6)
     expect(p.kit).toBe('808')
     expect(getTrack(p, 'kick').settings.tone).toBe(100)
     expect(getTrack(p, 'kick').steps[0]).toBe(3)
@@ -139,7 +141,7 @@ describe('parseProject', () => {
     [null, 'non è un beat di Radici'],
     [{ ciao: 1 }, 'non è un beat di Radici'],
     [{ schemaVersion: 1, drums: { tracks: [{ id: 'chitarra' }] } }, 'non è un beat di Radici'],
-    [{ ...copia(createProject()), schemaVersion: 6 }, 'versione più nuova'],
+    [{ ...copia(createProject()), schemaVersion: 7 }, 'versione più nuova'],
   ])('rifiuta con un messaggio chiaro: %j', (data, messaggio) => {
     expect(() => leggi(data)).toThrow(ProjectFileError)
     expect(() => leggi(data)).toThrow(messaggio)
@@ -149,5 +151,59 @@ describe('parseProject', () => {
     const f = copia(createProject())
     f.drums.tracks[1].steps = [3, 0, 0]
     expect(() => leggi(f)).toThrow('la traccia snare non ha 16 step')
+  })
+
+  it('rilegge pattern, canzone e sampler identici', () => {
+    let p = setTrackSound(toggleStep(createProject(), 'kick', 0), 'perc', 'darbuka')
+    p = toggleStep(setSample(p, { id: 'voce-1', name: 'La mia voce', seconds: 3.2 }), 4, 8)
+    p = openPattern(p, 'B')
+    p = addNote(setTrackSound(toggleStep(p, 'snare', 4), 'bass', '808-glide'), { pitch: 'A1', start: 0, length: 4 })
+    p = openPattern(openPattern(p, 'C'), 'B')
+    p = addBlock(addBlock(addBlock(p, 'B'), 'C'), 'A')
+    const back = leggi(JSON.parse(projectToText(p)))
+    expect(back).toEqual(p)
+    expect(back.pattern).toBe('B')
+    expect(back.patterns.A?.sampler.pads[4].steps[8]).toBe(3)
+  })
+
+  it('aggiorna un beat della versione 5: diventa il pattern A di una canzone col solo A', () => {
+    const v5 = copia(toggleStep(createProject(), 'kick', 0))
+    v5.schemaVersion = 5
+    delete v5.sampler
+    delete v5.pattern
+    delete v5.patterns
+    delete v5.song
+    const p = leggi(v5)
+    expect(p).toMatchObject({ schemaVersion: 6, pattern: 'A', patterns: {}, song: ['A'] })
+    expect(p.sampler).toEqual(createProject().sampler)
+    expect(getTrack(p, 'kick').steps[0]).toBe(3)
+  })
+
+  it('ripulisce pattern, canzone e sampler rovinati', () => {
+    const f = copia(setSample(createProject(), { id: 's', name: 'x', seconds: 2 }))
+    f.song = ['A', 'Z', 3, 'B']
+    f.pattern = 'Q'
+    f.sampler.chops = [0, 1, 2] // né 8 né 16
+    const p = leggi(f)
+    expect(p.song).toEqual(['A', 'B'])
+    expect(p.pattern).toBe('A')
+    expect(p.sampler.sound).toBe('')
+    expect(p.sampler.pads).toEqual([])
+    const g = copia(setSample(createProject(), { id: 's', name: 'x', seconds: 2 }))
+    g.sampler.chops[3] = 99
+    g.sampler.pads[1] = { steps: [1] }
+    g.song = []
+    const q = leggi(g)
+    expect(q.sampler.chops[7]).toBe(2)
+    expect(q.sampler.pads[1].steps.every((s) => s === 0)).toBe(true)
+    expect(q.song).toEqual(['A'])
+  })
+
+  it('un pattern rovinato torna vuoto, il beat si apre lo stesso', () => {
+    const f = copia(openPattern(toggleStep(openPattern(createProject(), 'B'), 'snare', 4), 'A'))
+    f.patterns.B.drums = 'rotto'
+    const p = leggi(f)
+    expect(p.patterns.B).toBeUndefined()
+    expect(getTrack(p, 'kick')).toBeDefined()
   })
 })

@@ -26,7 +26,7 @@ export function Mixer({ onSound }: { onSound: OpenSound }) {
       <p className="aiuto">
         Tocca il nome di una traccia per cambiarne il suono con le manopole. M spegne la traccia, S fa sentire solo lei.
       </p>
-      {[...TRACK_IDS, ...INSTRUMENT_IDS].map((id) => (
+      {[...TRACK_IDS, ...INSTRUMENT_IDS, 'sampler' as const].map((id) => (
         <MixerRow key={id} id={id} onSound={onSound} />
       ))}
     </section>
@@ -35,6 +35,7 @@ export function Mixer({ onSound }: { onSound: OpenSound }) {
 
 function KitField() {
   const kitId = useBeat((s) => s.project.kit)
+  const pattern = useBeat((s) => s.project.pattern)
   const edit = useBeat((s) => s.edit)
 
   function onKit(id: string) {
@@ -47,7 +48,7 @@ function KitField() {
 
   return (
     <label className="kit">
-      <span className="campo__nome">Kit</span>
+      <span className="campo__nome">Kit del pattern {pattern}</span>
       <select value={kitId} onChange={(e) => onKit(e.target.value)}>
         {KITS.map((k) => (
           <option key={k.id} value={k.id}>
@@ -62,8 +63,9 @@ function KitField() {
 function MixerRow({ id, onSound }: { id: ChannelId; onSound: OpenSound }) {
   const track = useBeat((s) => getChannel(s.project, id))
   const edit = useBeat((s) => s.edit)
+  const sampleName = useBeat((s) => s.project.sampler.sampleName)
   const nome = channelName(id)
-  const suono = soundLabel(track.sound)
+  const suono = id === 'sampler' ? sampleName || 'nessun suono' : soundLabel(track.sound)
 
   return (
     <div className="mixer__riga">
@@ -78,7 +80,7 @@ function MixerRow({ id, onSound }: { id: ChannelId; onSound: OpenSound }) {
         max={1}
         step={0.01}
         valueText={`${Math.round(track.volume * 100)}%`}
-        onChange={(v) => edit((p) => setTrackVolume(p, id, v))}
+        onChange={(v) => edit((p) => setTrackVolume(p, id, v), `volume:${id}`)}
       />
       <button
         type="button"

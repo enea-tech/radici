@@ -1,6 +1,8 @@
 // Lo stato dell'app in un posto solo: il beat, il salvataggio e cosa sta facendo l'audio.
 import { create } from 'zustand'
-import { applyGroove, createProject, setName, type Project } from '../core/project'
+import { emptyHistory, redo, remember, undo, type History } from '../core/history'
+import { applyGroove, createProject, setName, type PatternId, type Project } from '../core/project'
+import { openPattern } from '../core/song'
 import { GROOVES, START_GROOVE_ID } from '../data/grooves'
 import { askPersistence, deleteBeat, getBeat, loadWork, newId, putBeat, saveWork, type SavedBeat } from '../storage/db'
 
@@ -26,8 +28,21 @@ interface BeatState {
   mixRec: MixRecStatus
   /** il WAV di Registra il mix, pronto da salvare o condividere */
   mixWav: Blob | null
-  /** ogni modifica passa da una funzione di src/core */
-  edit: (change: (p: Project) => Project) => void
+  /** le versioni di prima e di dopo, per Annulla e Ripeti; non si salvano */
+  history: History<Project>
+  /** Play ripete il pattern aperto o suona tutta la canzone */
+  playMode: 'pattern' | 'canzone'
+  /** il blocco della canzone che si sente adesso, -1 se non suona la canzone */
+  songBlock: number
+  /**
+   * Ogni modifica passa da una funzione di src/core. group unisce in un passo solo di Annulla
+   * le modifiche dello stesso gesto (una manopola girata, un cursore trascinato)
+   */
+  edit: (change: (p: Project) => Project, group?: string) => void
+  undo: () => void
+  redo: () => void
+  /** apre un altro pattern: non è una modifica da annullare */
+  showPattern: (id: PatternId) => void
   chooseGroove: (id: string) => void
   newBeat: () => void
   /** salva sopra il beat già salvato (se non lo è, serve saveAs) */
@@ -54,13 +69,38 @@ export const useBeat = create<BeatState>()((set, get) => ({
   handFilter: 0,
   mixRec: 'spento',
   mixWav: null,
-  edit: (change) => set((s) => ({ project: change(s.project), dirty: true })),
+  history: emptyHistory(),
+  playMode: 'pattern',
+  songBlock: -1,
+  edit: (change, group) =>
+    set((s) => {
+      const project = change(s.project)
+      if (project === s.project) return {}
+      return { project, dirty: true, history: remember(s.history, s.project, group, Date.now()) }
+    }),
+  undo: () =>
+    set((s) => {
+      const back = undo(s.history, s.project)
+      return back ? { project: back.value, history: back.history, dirty: true } : {}
+    }),
+  redo: () =>
+    set((s) => {
+      const again = redo(s.history, s.project)
+      return again ? { project: again.value, history: again.history, dirty: true } : {}
+    }),
+  showPattern: (id) => set((s) => ({ project: openPattern(s.project, id) })),
   chooseGroove: (id) => {
     const groove = GROOVES.find((g) => g.id === id)
     // su un beat mai salvato un groove non è lavoro da perdere; su un beat salvato è una modifica
-    if (groove) set((s) => ({ project: applyGroove(s.project, groove), grooveId: id, dirty: s.savedId !== null }))
+    if (groove)
+      set((s) => ({
+        project: applyGroove(s.project, groove),
+        grooveId: id,
+        dirty: s.savedId !== null,
+        history: remember(s.history, s.project, undefined, Date.now()),
+      }))
   },
-  newBeat: () => set({ project: createProject(), grooveId: '', savedId: null, dirty: false }),
+  newBeat: () => set({ project: createProject(), grooveId: '', savedId: null, dirty: false, history: emptyHistory() }),
   save: async () => {
     const { project, savedId } = get()
     if (!savedId) throw new Error('Il beat non ha ancora un nome')
@@ -81,8 +121,8 @@ export const useBeat = create<BeatState>()((set, get) => ({
     )
     askPersistence()
   },
-  openBeat: (beat) => set({ project: beat.project, grooveId: '', savedId: beat.id, dirty: false }),
-  openProject: (project) => set({ project, grooveId: '', savedId: null, dirty: true }),
+  openBeat: (beat) => set({ project: beat.project, grooveId: '', savedId: beat.id, dirty: false, history: emptyHistory() }),
+  openProject: (project) => set({ project, grooveId: '', savedId: null, dirty: true, history: emptyHistory() }),
   renameBeat: async (id, name) => {
     const beat = await getBeat(id)
     if (!beat) return

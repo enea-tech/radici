@@ -259,6 +259,12 @@ test('ogni comando visibile è grande almeno 44 px', async ({ page }) => {
   // la vista Dub, con i pad e le scelte dell'eco
   await vista(page, 'Dub')
   await controlla('vista Dub su iPhone')
+  // Fase 5: il sampler e la finestra Canzone
+  await vista(page, 'Sampler')
+  await controlla('vista Sampler su iPhone')
+  await page.getByRole('button', { name: 'Canzone', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Canzone' }).getByRole('button', { name: 'Blocco 1: pattern A' }).click()
+  await controlla('finestra Canzone su iPhone')
 })
 
 test('la pagina Crediti nomina la fonte dei campioni', async ({ page }) => {
@@ -361,7 +367,7 @@ test('scarica il file del progetto e lo riapre; un file rotto viene rifiutato', 
   const file = await download
   expect(file.suggestedFilename()).toBe('Viaggio.json')
   const percorso = await file.path()
-  expect(JSON.parse(await readFile(percorso, 'utf8'))).toMatchObject({ schemaVersion: 5, name: 'Viaggio', bpm: 90 })
+  expect(JSON.parse(await readFile(percorso, 'utf8'))).toMatchObject({ schemaVersion: 6, name: 'Viaggio', bpm: 90 })
 
   await (await apriFile(page)).getByRole('button', { name: 'Nuovo beat' }).click()
   await expect(step(page, 'Kick', 1)).toHaveAttribute('aria-pressed', 'false')
@@ -771,5 +777,240 @@ test('il WAV con EQ, molla e compressione suona e non gracchia', async ({ page }
   const { picco } = await esportaUnaBattuta(page)
   expect(picco).toBeGreaterThan(3000)
   expect(picco).toBeLessThan(32767)
+  expect(errori).toEqual([])
+})
+
+/* ---------- Fase 5: pattern, canzone, sampler, Annulla/Ripeti ---------- */
+
+const pattern = (page: Page, id: string) => page.getByRole('button', { name: new RegExp(`^Pattern ${id}(,|$)`) })
+const canzone = (page: Page) => page.getByRole('dialog', { name: 'Canzone' })
+const sampler = (page: Page) => page.locator('.pannello-sampler')
+
+/** Un WAV mono di 2 s con 4 colpi (a 0,1 / 0,6 / 1,1 / 1,6 s), per il sampler */
+function wavColpi() {
+  const rate = 44100
+  const n = rate * 2
+  const wav = Buffer.alloc(44 + n * 2)
+  wav.write('RIFF', 0, 'ascii')
+  wav.writeUInt32LE(36 + n * 2, 4)
+  wav.write('WAVEfmt ', 8, 'ascii')
+  wav.writeUInt32LE(16, 16)
+  wav.writeUInt16LE(1, 20)
+  wav.writeUInt16LE(1, 22)
+  wav.writeUInt32LE(rate, 24)
+  wav.writeUInt32LE(rate * 2, 28)
+  wav.writeUInt16LE(2, 32)
+  wav.writeUInt16LE(16, 34)
+  wav.write('data', 36, 'ascii')
+  wav.writeUInt32LE(n * 2, 40)
+  for (let i = 0; i < n; i++) {
+    const t = i / rate
+    const colpo = [0.1, 0.6, 1.1, 1.6].find((s) => t >= s && t < s + 0.2)
+    const a = colpo === undefined ? 0 : Math.exp(-(t - colpo) * 20) * Math.sin(2 * Math.PI * 220 * t) * 0.8
+    wav.writeInt16LE(Math.round(a * 32767), 44 + i * 2)
+  }
+  return wav
+}
+
+test('pattern: A e B hanno note e kit diversi, e restano dopo il ricaricamento', async ({ page }) => {
+  await apri(page)
+  await expect(pattern(page, 'A')).toHaveAttribute('aria-pressed', 'true')
+  await expect(step(page, 'Kick', 1)).toHaveAttribute('aria-pressed', 'true')
+
+  await pattern(page, 'B').click()
+  await expect(pattern(page, 'B')).toHaveAttribute('aria-pressed', 'true')
+  await expect(step(page, 'Kick', 1)).toHaveAttribute('aria-pressed', 'false') // B parte vuoto
+  await step(page, 'Snare', 2).click()
+  await vediMixer(page)
+  await page.getByRole('combobox', { name: 'Kit del pattern B' }).selectOption('dancehall')
+
+  await page.waitForTimeout(600) // il lavoro in corso si salva 0,4 s dopo l'ultima modifica
+  await apri(page)
+  await expect(pattern(page, 'B')).toHaveAttribute('aria-pressed', 'true')
+  await vediMixer(page)
+  await expect(page.getByRole('combobox', { name: 'Kit del pattern B' })).toHaveValue('dancehall')
+  await pattern(page, 'A').click()
+  await expect(page.getByRole('combobox', { name: 'Kit del pattern A' })).toHaveValue('boom-bap')
+  await vista(page, 'Batteria')
+  await expect(step(page, 'Kick', 1)).toHaveAttribute('aria-pressed', 'true')
+  await expect(step(page, 'Snare', 2)).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('Annulla e Ripeti: uno step, una manopola girata è un passo solo, Ctrl+Z', async ({ page }) => {
+  await apri(page)
+  const annulla = page.getByRole('button', { name: 'Annulla', exact: true })
+  const ripeti = page.getByRole('button', { name: 'Ripeti', exact: true })
+  await expect(annulla).toBeDisabled()
+
+  await step(page, 'Kick', 2).click()
+  await expect(step(page, 'Kick', 2)).toHaveAttribute('aria-pressed', 'true')
+  await annulla.click()
+  await expect(step(page, 'Kick', 2)).toHaveAttribute('aria-pressed', 'false')
+  await ripeti.click()
+  await expect(step(page, 'Kick', 2)).toHaveAttribute('aria-pressed', 'true')
+  await expect(ripeti).toBeDisabled()
+
+  await vediMixer(page)
+  await page.getByRole('button', { name: /^Suono di Kick:/ }).click()
+  const scheda = page.getByRole('dialog', { name: 'Suono di Kick' })
+  const intonazione = scheda.getByRole('slider', { name: 'Intonazione', exact: true })
+  const prima = await intonazione.getAttribute('aria-valuenow')
+  await intonazione.focus()
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp')
+  await expect(intonazione).not.toHaveAttribute('aria-valuenow', prima!)
+  await page.keyboard.press('ControlOrMeta+z') // le 4 frecce di fila sono un passo solo
+  await expect(intonazione).toHaveAttribute('aria-valuenow', prima!)
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect(intonazione).not.toHaveAttribute('aria-valuenow', prima!)
+})
+
+test('canzone: aggiungi, sposta e togli i blocchi; suona A e poi B', async ({ page }) => {
+  const errori = raccogliErrori(page)
+  await apri(page)
+  await page.getByRole('button', { name: 'Canzone', exact: true }).click()
+  const fila = canzone(page).getByRole('list', { name: 'Blocchi della canzone' })
+  await expect(fila.getByRole('listitem')).toHaveCount(1)
+  await canzone(page).getByRole('button', { name: 'Aggiungi il pattern B' }).click()
+  await canzone(page).getByRole('button', { name: 'Aggiungi il pattern C' }).click()
+  await expect(fila.getByRole('listitem')).toHaveCount(3)
+
+  await canzone(page).getByRole('button', { name: 'Blocco 3: pattern C' }).click()
+  await canzone(page).getByRole('button', { name: 'Prima', exact: true }).click()
+  await expect(canzone(page).getByRole('button', { name: 'Blocco 2: pattern C' })).toBeVisible()
+  await canzone(page).getByRole('button', { name: 'Togli', exact: true }).click()
+  await expect(fila.getByRole('listitem')).toHaveCount(2)
+  await expect(canzone(page).getByRole('button', { name: 'Blocco 2: pattern B' })).toBeVisible()
+
+  await canzone(page).getByRole('button', { name: 'Copia A in B' }).click()
+  await expect(pattern(page, 'B')).not.toHaveAccessibleName(/vuoto/)
+  const suona = canzone(page).getByRole('button', { name: 'Suona la canzone' })
+  await suona.click()
+  await expect(suona).toHaveAttribute('aria-pressed', 'true')
+  await canzone(page).getByRole('button', { name: 'Fatto' }).click()
+
+  if (!(await haAudioWeb(page))) return // WebKit su Windows: niente audio, il resto è provato
+  await page.getByRole('button', { name: 'Play' }).click()
+  await expect(pattern(page, 'A')).toHaveAccessibleName(/suona adesso/)
+  // Segui è acceso: quando suona il blocco B si apre B
+  await expect(pattern(page, 'B')).toHaveAccessibleName(/suona adesso/, { timeout: 8000 })
+  await expect(pattern(page, 'B')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Stop' }).click()
+  expect(errori).toEqual([])
+})
+
+test('export di tutta la canzone: dura quanto i blocchi più la coda', async ({ page }) => {
+  const errori = raccogliErrori(page)
+  await apri(page)
+  test.skip(!(await haAudioWeb(page)), "Questo browser di prova non ha l'audio web (WebKit su Windows)")
+  await page.getByRole('button', { name: 'Canzone', exact: true }).click()
+  await canzone(page).getByRole('button', { name: 'Aggiungi il pattern A' }).click()
+  await canzone(page).getByRole('button', { name: 'Fatto' }).click()
+
+  const foglio = page.getByRole('dialog', { name: 'Esporta audio' })
+  await (await apriFile(page)).getByRole('button', { name: 'Esporta audio (WAV)…' }).click()
+  await expect(foglio.getByRole('button', { name: /^Tutta la canzone/ })).toHaveAttribute('aria-pressed', 'true')
+  await foglio.getByRole('button', { name: 'Crea il file audio' }).click()
+  const salva = foglio.getByRole('button', { name: /^(Salva il file|Condividi o salva)$/ })
+  await expect(salva).toBeVisible({ timeout: 20_000 })
+  const download = page.waitForEvent('download')
+  await salva.click()
+  const { secondi, picco } = leggiWav(await readFile(await (await download).path()))
+  // 2 blocchi da 1 battuta a 90 BPM, più 2 secondi di coda
+  expect(secondi).toBeCloseTo((2 * 16) / 6 + 2, 1)
+  expect(picco).toBeGreaterThan(3000)
+  expect(picco).toBeLessThan(32767)
+  expect(errori).toEqual([])
+})
+
+test('sampler: apre un audio, lo taglia, i pad e la griglia suonano, il file .json lo porta con sé', async ({ page }) => {
+  const errori = raccogliErrori(page)
+  await page.setViewportSize(MISURE.iphoneVerticale)
+  await apri(page)
+  test.skip(!(await haAudioWeb(page)), "Questo browser di prova non ha l'audio web (WebKit su Windows)")
+  await vista(page, 'Sampler')
+  await sampler(page).locator('input[type=file]').setInputFiles({ name: 'colpi.wav', mimeType: 'audio/wav', buffer: wavColpi() })
+  await expect(sampler(page).getByRole('status')).toHaveText('“colpi” tagliato in 8 pezzi.')
+  const pads = sampler(page).getByRole('group', { name: 'Pad del sampler' }).getByRole('button')
+  await expect(pads).toHaveCount(8)
+  await sampler(page).getByRole('button', { name: '16 pezzi' }).click()
+  await expect(pads).toHaveCount(16)
+  await sampler(page).getByRole('button', { name: '8 pezzi' }).click()
+  await sampler(page).getByRole('button', { name: 'Sui colpi' }).click()
+  await pads.nth(1).click()
+  // il secondo pezzo parte poco prima del secondo colpo (0,6 s) o a metà tra i primi due
+  await expect(sampler(page).getByRole('slider', { name: 'Inizio del pezzo 2' })).toHaveAttribute('aria-valuetext', /^0,(3|5)\d s$/)
+
+  // tutto quello che si tocca nel sampler è grande almeno 44 px, i pad almeno 72
+  const misure = await sampler(page)
+    .locator('button:visible, input:visible')
+    .evaluateAll((els) => els.map((e) => [e.getAttribute('aria-label') ?? e.textContent, e.getBoundingClientRect().width, e.getBoundingClientRect().height]))
+  expect(misure.filter(([, w, h]) => Number(w) < 44 || Number(h) < 44)).toEqual([])
+  expect(await pads.first().evaluate((e) => e.getBoundingClientRect().height)).toBeGreaterThanOrEqual(72)
+
+  await step(page, 'Pad 1', 1).click()
+  await expect(step(page, 'Pad 1', 1)).toHaveAttribute('aria-pressed', 'true')
+  // solo il sampler: il WAV deve avere suono, quindi il pad suona nella griglia
+  await vediMixer(page)
+  await page.getByRole('button', { name: 'Solo: Sampler' }).click()
+  const { picco } = await esportaUnaBattuta(page)
+  expect(picco).toBeGreaterThan(1000)
+
+  // il file del progetto porta dentro il suono
+  const download = page.waitForEvent('download')
+  await (await apriFile(page)).getByRole('button', { name: 'Scarica il file del progetto' }).click()
+  const percorso = await (await download).path()
+  const dati = JSON.parse(await readFile(percorso, 'utf8'))
+  expect(dati.sampler.sampleName).toBe('colpi')
+  expect(dati.samples[dati.sampler.sound]).toMatchObject({ name: 'colpi', type: 'audio/wav' })
+
+  // svuoto il magazzino dei suoni: riaprendo il file il suono torna
+  await page.evaluate(
+    () =>
+      new Promise<void>((fatto) => {
+        const r = indexedDB.open('radici')
+        r.onsuccess = () => {
+          const tx = r.result.transaction('campioni', 'readwrite')
+          tx.objectStore('campioni').clear()
+          tx.oncomplete = () => {
+            r.result.close()
+            fatto()
+          }
+        }
+      }),
+  )
+  const scelta = page.waitForEvent('filechooser')
+  await (await apriFile(page)).getByRole('button', { name: 'Apri un file…' }).click()
+  await (await scelta).setFiles(percorso)
+  await expect(barraBeat(page)).toHaveAccessibleName(/^Il mio beat, non salvato/)
+  const quanti = await page.evaluate(
+    () =>
+      new Promise<number>((fatto) => {
+        const r = indexedDB.open('radici')
+        r.onsuccess = () => {
+          const c = r.result.transaction('campioni').objectStore('campioni').count()
+          c.onsuccess = () => {
+            r.result.close()
+            fatto(c.result)
+          }
+        }
+      }),
+  )
+  expect(quanti).toBe(1)
+  expect(errori).toEqual([])
+})
+
+// il microfono finto (un suono di prova) lo accende playwright.config.ts solo nel profilo computer
+test('Registra col microfono mette la registrazione nel sampler', async ({ page }, info) => {
+  test.skip(info.project.name !== 'computer', 'Il microfono finto esiste solo nel profilo computer')
+  const errori = raccogliErrori(page)
+  await apri(page)
+  await vista(page, 'Sampler')
+  const registra = sampler(page).getByRole('button', { name: 'Registra col microfono' })
+  await registra.click()
+  await expect(registra).toHaveAttribute('aria-pressed', 'true')
+  await page.waitForTimeout(1500)
+  await registra.click()
+  await expect(sampler(page).getByRole('status')).toHaveText(/^“Microfono \d\d:\d\d” tagliato in 8 pezzi\.$/, { timeout: 10_000 })
+  await expect(sampler(page).getByRole('group', { name: 'Pad del sampler' }).getByRole('button')).toHaveCount(8)
   expect(errori).toEqual([])
 })

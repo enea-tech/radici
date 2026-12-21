@@ -1,4 +1,4 @@
-// Il magazzino del browser (IndexedDB): i beat salvati e il lavoro in corso. Niente server, niente account.
+// Il magazzino del browser (IndexedDB): i beat salvati, il lavoro in corso e i suoni del sampler. Niente server, niente account.
 // Quello che si legge passa sempre da parseProject: un dato rovinato non deve bloccare l'app.
 import type { Project } from '../core/project'
 import { parseProject } from '../core/projectFile'
@@ -19,21 +19,43 @@ export interface Work {
   grooveId: string
 }
 
+/** Un suono del sampler: il file com'era (m4a, mp3, wav, la registrazione del microfono) */
+export interface StoredSample {
+  id: string
+  name: string
+  /** tipo del file, es. audio/mp4 */
+  type: string
+  data: ArrayBuffer
+}
+
 const BEATS = 'beats'
 const STATO = 'stato'
+const CAMPIONI = 'campioni'
 const WORK_KEY = 'lavoro'
 
 let opening: Promise<IDBDatabase> | null = null
 
 function openDb(): Promise<IDBDatabase> {
   opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('radici', 1)
+    // versione 2: arriva il magazzino dei suoni del sampler; beat e lavoro restano dove sono
+    const request = indexedDB.open('radici', 2)
     request.onupgradeneeded = () => {
-      request.result.createObjectStore(BEATS, { keyPath: 'id' })
-      request.result.createObjectStore(STATO)
+      const db = request.result
+      if (!db.objectStoreNames.contains(BEATS)) db.createObjectStore(BEATS, { keyPath: 'id' })
+      if (!db.objectStoreNames.contains(STATO)) db.createObjectStore(STATO)
+      if (!db.objectStoreNames.contains(CAMPIONI)) db.createObjectStore(CAMPIONI, { keyPath: 'id' })
     }
-    request.onsuccess = () => resolve(request.result)
+    request.onsuccess = () => {
+      // una versione più nuova dell'app aperta in un'altra scheda: questa lascia il posto
+      request.result.onversionchange = () => {
+        request.result.close()
+        opening = null
+      }
+      resolve(request.result)
+    }
     request.onerror = () => reject(request.error)
+    // un'altra scheda con la Radici vecchia tiene il magazzino aperto: meglio un errore che un'attesa infinita
+    request.onblocked = () => reject(new Error('Chiudi le altre schede di Radici: il magazzino si sta aggiornando'))
   }).catch((error) => {
     opening = null
     throw error
@@ -101,6 +123,16 @@ export async function loadWork(): Promise<Work | null> {
 
 export async function saveWork(work: Work): Promise<void> {
   await run(STATO, 'readwrite', (s) => s.put(work, WORK_KEY))
+}
+
+export async function getSample(id: string): Promise<StoredSample | null> {
+  const r = (await run<unknown>(CAMPIONI, 'readonly', (s) => s.get(id))) as Partial<StoredSample> | undefined
+  if (!r || typeof r.id !== 'string' || !(r.data instanceof ArrayBuffer)) return null
+  return { id: r.id, name: typeof r.name === 'string' ? r.name : 'Suono', type: typeof r.type === 'string' ? r.type : '', data: r.data }
+}
+
+export async function putSample(sample: StoredSample): Promise<void> {
+  await run(CAMPIONI, 'readwrite', (s) => s.put(sample))
 }
 
 /** Chiede al browser di non cancellare i dati quando manca spazio (iPhone e Chrome possono dire di no) */

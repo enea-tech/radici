@@ -10,3 +10,8 @@ export function preferPlaybackSession(nav: ConAudioSession = navigator as ConAud
   nav.audioSession.type = 'playback'
   return true
 }
+
+/** Col microfono acceso serve "play-and-record": iOS può abbassare le casse o passare all'auricolare */
+export function recordSession(nav: ConAudioSession = navigator as ConAudioSession) {
+  if (nav.audioSession) nav.audioSession.type = 'play-and-record'
+}

@@ -12,8 +12,11 @@ export interface Strip {
   input: Tone.Filter
   /** le manopole attuali, lette da chi suona */
   settings: SoundSettings
-  /** porta nel circuito volume, mute/solo e manopole; ramp = secondi per arrivarci senza scatti */
-  update(channel: Channel, audible: boolean, ramp: number): void
+  /**
+   * porta nel circuito volume, mute/solo e manopole; ramp = secondi per arrivarci senza scatti.
+   * time = da quando (cambio di pattern nella canzone); senza, da subito
+   */
+  update(channel: Channel, audible: boolean, ramp: number, time?: number): void
 }
 
 /** I comandi da suonare a mano nella vista Dub: valgono solo dal vivo, nel beat non si salvano */
@@ -40,14 +43,21 @@ export interface Mixer {
   dispose(): void
 }
 
-type Param = { value: unknown; rampTo(value: number, time: number): unknown; linearRampTo(value: number, time: number): unknown }
-const move = (param: Param, value: number, ramp: number) => {
-  if (ramp > 0) param.rampTo(value, ramp)
+type Param = {
+  value: unknown
+  rampTo(value: number, time: number, start?: number): unknown
+  linearRampTo(value: number, time: number, start?: number): unknown
+}
+// con time la rampa parte a quell'orario (5 ms almeno, per non fare clic); senza parte subito
+const move = (param: Param, value: number, ramp: number, time?: number) => {
+  if (time !== undefined) param.rampTo(value, Math.max(ramp, 0.005), time)
+  else if (ramp > 0) param.rampTo(value, ramp)
   else param.value = value
 }
 // i valori in dB possono essere negativi o zero: la rampa esponenziale di Tone lì si blocca
-const moveDb = (param: Param, value: number, ramp: number) => {
-  if (ramp > 0) param.linearRampTo(value, ramp)
+const moveDb = (param: Param, value: number, ramp: number, time?: number) => {
+  if (time !== undefined) param.linearRampTo(value, Math.max(ramp, 0.005), time)
+  else if (ramp > 0) param.linearRampTo(value, ramp)
   else param.value = value
 }
 
@@ -129,21 +139,23 @@ export async function createMixer(): Promise<Mixer> {
       const strip: Strip = {
         input: filter,
         settings: DEFAULT_SETTINGS,
-        update(ch, audible, ramp) {
+        update(ch, audible, ramp, time) {
           const set = ch.settings
           strip.settings = set
           // un solo valore per volume e mute: il mute di Tone scambia il volume 0 per "muto"
           // e, togliendolo, rimetterebbe la traccia a tutto volume. Il mute taglia anche le code già partite.
+          // Volume e mute valgono per tutta la canzone: non cambiano col pattern.
           channel.volume.value = audible ? Tone.gainToDb(ch.volume) : -Infinity
-          move(channel.pan, set.pan / 100, ramp)
+          move(channel.pan, set.pan / 100, ramp, time)
+          // shortcut: tipo di filtro e spinta scattano subito, circa 0,1 s prima del cambio di pattern; servirebbero due circuiti per pattern
           filter.type = set.filter
-          move(filter.frequency, cutoffHz(set.tone), ramp)
-          move(filter.Q, filterQ(set.resonance), ramp)
-          moveDb(low.gain, set.low, ramp)
-          moveDb(mid.gain, set.mid, ramp)
-          moveDb(high.gain, set.high, ramp)
-          move(reverbSend.gain, sendGain(set.reverb), ramp)
-          move(echoSend.gain, sendGain(set.echo), ramp)
+          move(filter.frequency, cutoffHz(set.tone), ramp, time)
+          move(filter.Q, filterQ(set.resonance), ramp, time)
+          moveDb(low.gain, set.low, ramp, time)
+          moveDb(mid.gain, set.mid, ramp, time)
+          moveDb(high.gain, set.high, ramp, time)
+          move(reverbSend.gain, sendGain(set.reverb), ramp, time)
+          move(echoSend.gain, sendGain(set.echo), ramp, time)
           if (set.drive !== drive) {
             if (set.drive > 0) shaper.setMap(driveShape(set.drive))
             if (set.drive > 0 !== drive > 0) {

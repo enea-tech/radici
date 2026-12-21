@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { exportAudio } from '../audio/beatPlayer'
-import { TAIL_SECONDS } from '../audio/exportWav'
+import { SONG_MAX_SECONDS, songSeconds, TAIL_SECONDS } from '../audio/exportWav'
 import { STEP_COUNT, NAME_MAX } from '../core/project'
 import { ProjectFileError } from '../core/projectFile'
 import { sixteenthSeconds } from '../core/soundMath'
@@ -20,7 +20,7 @@ const touch = () => window.matchMedia('(pointer: coarse)').matches
 
 async function scaricaProgetto(avvisa: Avvisa, project = useBeat.getState().project) {
   try {
-    const esito = await saveFile(projectBlob(project), `${safeFileName(project.name)}.json`, 'Beat di Radici')
+    const esito = await saveFile(await projectBlob(project), `${safeFileName(project.name)}.json`, 'Beat di Radici')
     if (esito === 'salvato') avvisa(`File di “${project.name}” pronto`)
   } catch (error) {
     console.error(error)
@@ -495,14 +495,17 @@ function BeatRow({ beat, aperto, chiudi, avvisa, azione, dopoElimina }: BeatRowP
   )
 }
 
-const BATTUTE = [1, 2, 4, 8]
+const BATTUTE = [1, 2, 4, 8] as const
+const minuti = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 
 function Esporta({ chiudi, avvisa }: { chiudi: () => void; avvisa: Avvisa }) {
   const project = useBeat((s) => s.project)
-  const [battute, setBattute] = useState(4)
+  const [battute, setBattute] = useState<(typeof BATTUTE)[number] | 'canzone'>(project.song.length > 1 ? 'canzone' : 4)
   const [stato, setStato] = useState<'scelta' | 'calcolo' | 'pronto' | 'errore'>('scelta')
   const [wav, setWav] = useState<Blob | null>(null)
-  const durata = battute * STEP_COUNT * sixteenthSeconds(project.bpm) + TAIL_SECONDS
+  const canzone = songSeconds(project)
+  const troppoLunga = battute === 'canzone' && canzone > SONG_MAX_SECONDS
+  const durata = (battute === 'canzone' ? canzone : battute * STEP_COUNT * sixteenthSeconds(project.bpm)) + TAIL_SECONDS
   // stereo, 16 bit, 48 000 campioni al secondo: circa 0,19 MB al secondo
   const mb = (durata * 48000 * 4) / 1_000_000
   const nomeFile = `${safeFileName(project.name)}.wav`
@@ -533,8 +536,21 @@ function Esporta({ chiudi, avvisa }: { chiudi: () => void; avvisa: Avvisa }) {
   return (
     <>
       <fieldset className="scelta">
-        <legend>Quante battute: una battuta è un giro completo della griglia (16 step)</legend>
+        <legend>Quanto: tutta la canzone, oppure delle battute del pattern {project.pattern} (una battuta = 16 step)</legend>
         <div className="scelta__opzioni">
+          <button
+            type="button"
+            className="scelta__largo"
+            aria-pressed={battute === 'canzone'}
+            disabled={stato === 'calcolo'}
+            onClick={() => {
+              setBattute('canzone')
+              setWav(null)
+              setStato('scelta')
+            }}
+          >
+            Tutta la canzone ({minuti(canzone)})
+          </button>
           {BATTUTE.map((b) => (
             <button
               key={b}
@@ -553,10 +569,16 @@ function Esporta({ chiudi, avvisa }: { chiudi: () => void; avvisa: Avvisa }) {
           ))}
         </div>
       </fieldset>
-      <p className="aiuto">
-        Circa {Math.round(durata)} secondi, con 2 secondi in fondo per le code di riverbero ed eco. Il file WAV pesa circa{' '}
-        {virgola(mb)} MB.
-      </p>
+      {troppoLunga ? (
+        <p className="aiuto aiuto--avviso">
+          La canzone dura più di {SONG_MAX_SECONDS / 60} minuti: è troppo per la memoria del telefono. Togli qualche blocco nella finestra Canzone.
+        </p>
+      ) : (
+        <p className="aiuto">
+          Circa {Math.round(durata)} secondi, con 2 secondi in fondo per le code di riverbero ed eco. Il file WAV pesa circa{' '}
+          {virgola(mb)} MB.
+        </p>
+      )}
       <p className="stato" role="status" data-errore={stato === 'errore' || undefined}>
         {stato === 'calcolo' && 'Calcolo l’audio…'}
         {stato === 'pronto' && `“${nomeFile}” è pronto.`}
@@ -574,9 +596,9 @@ function Esporta({ chiudi, avvisa }: { chiudi: () => void; avvisa: Avvisa }) {
           <button
             type="button"
             className="tasto-testo tasto-testo--pieno"
-            aria-disabled={stato === 'calcolo'}
+            aria-disabled={stato === 'calcolo' || troppoLunga}
             onClick={() => {
-              if (stato !== 'calcolo') void crea()
+              if (stato !== 'calcolo' && !troppoLunga) void crea()
             }}
           >
             Crea il file audio

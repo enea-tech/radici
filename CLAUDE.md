@@ -35,21 +35,24 @@ Web app installabile (PWA) per creare beat nello stile dell'utente: reggae e dan
 
 ### Struttura
 ```
-src/core/    logica pura: project.ts (schema v5, tracce, manopole con EQ, mix, kit e funzioni che li modificano), projectFile.ts (controlla i file aperti, migra v1-v4 → v5),
+src/core/    logica pura: project.ts (schema v6, tracce, sampler, manopole con EQ, mix, kit e funzioni che li modificano), projectFile.ts (controlla i file aperti, migra v1-v5 → v6),
+             song.ts (pattern A-D, canzone a blocchi, blockAt, patternView), chop.ts (tagli del sampler: parti uguali e sui colpi), history.ts (Annulla/Ripeti),
              music.ts (note ↔ MIDI, nomi Do Re Mi, scale, accordi della scala), parts.ts (note di basso e melodia, accordi, giro, tonalità, giri pronti, basso dagli accordi),
              playback.ts (whoPlays, mute/solo, raffiche, stepStart, nota e accordo di ogni step), record.ts (registrazione agganciata ai sedicesimi, messaggi MIDI),
              soundMath.ts (manopole → secondi, hertz, mandate; eco, compressore, filtro a mano, salvavita, VU), wav.ts
 src/audio/   engine.ts (avvio audio, iPhone), sampleBank.ts (campioni della batteria e degli strumenti, decodificati una volta), strip.ts (catena per traccia con EQ,
              riverbero ed eco condivisi, master, comandi dub, VU), dub.ts (anello d'eco, molla, sirena, colpo di molla), drumKit.ts (voci della batteria), instruments.ts (basso, accordi e melodia: synth o Sampler, voce del beat e voce dal vivo),
              band.ts (tutto insieme, playStep), beatPlayer.ts (scheduler, play/stop, Prova, tastiera e registrazione, gesti dub, Registra il mix, blocco durante l'export),
-             midi.ts (tastiera MIDI), exportWav.ts (Tone.Offline)
-src/storage/ db.ts (IndexedDB: beat salvati e lavoro in corso), files.ts (scarica, condividi, apri file)
-src/state/   useBeat.ts: store Zustand (progetto, groove, beat salvato, modifiche non salvate, audio, playhead) e salvataggio automatico.
-             Ogni modifica passa da edit(fn) con una funzione di src/core
+             midi.ts (tastiera MIDI), exportWav.ts (Tone.Offline, anche la canzone intera), sampler.ts (suoni del sampler e colpi dei pad),
+             sampleInput.ts (apri un file audio o registra col microfono)
+src/storage/ db.ts (IndexedDB: beat salvati, lavoro in corso e suoni del sampler), files.ts (scarica, condividi, apri file; il .json porta dentro i suoni del sampler)
+src/state/   useBeat.ts: store Zustand (progetto, groove, beat salvato, modifiche non salvate, audio, playhead, storia, canzone) e salvataggio automatico.
+             Ogni modifica passa da edit(fn, gruppo?) con una funzione di src/core
 src/ui/      componenti e stile (tokens.css = colori, app.css = layout, tamburello.css = tasto Play). FileBar (barra in alto e finestre
              dei file), SoundSheet (scheda Suono), Manopola, Mixer, StepGrid, StepMenu, Sheet (finestra che sale dal basso),
              PianoRoll (viste Basso e Melodia), Tastiera (tastiera da suonare e tastiera MIDI), Accordi (vista Accordi), TonalitaField (tonalità, scala, giro),
-             Dub (vista Dub: filtro a mano, pad, eco, riverbero, master, VU, Registra il mix)
+             Dub (vista Dub: filtro a mano, pad, eco, riverbero, master, VU, Registra il mix), PatternBar (A-D, Canzone, Annulla/Ripeti),
+             Canzone (finestra dell'arrangiamento), Sampler (vista Sampler: suono, forma d'onda, tagli, pad, griglia)
 src/data/    sounds.ts (23 suoni di batteria, 10 strumenti, nomi delle tracce), kits.ts (6 kit per genere), grooves.ts (groove pronti come testo '3...2...'),
              parts.ts (ritmi degli accordi, giri pronti in gradi '1 1 4 4', linee di basso come testo 'R--.R.5.')
 public/      icon.svg, campioni 808 in public/samples/tr808/, basso elettrico, chitarra, tromba, sax e trombone in public/samples/strumenti/ (ognuno con CREDITI.txt)
@@ -81,6 +84,12 @@ docs/        prompt originale, piano e documentazione
 - **Gesti dub** (`beatPlayer.ts`, solo dal vivo): lancio d'eco = guadagno dal bus asciutto all'eco (rampa 5 ms); sirena = `Oscillator` + `LFO` nuovi a ogni pressione, che si eliminano da soli a `onstop`; colpo di molla = 40 ms di rumore nella molla; filtro a mano dallo store (`handFilter`), anche a beat fermo. Il dito alzato aspetta almeno 20 ms dalla pressione, così un tocco brevissimo si sente.
 - **Registra il mix**: `Tone.Recorder` attaccato all'uscita; massimo 10 minuti e 2 s di coda contati con `context.setTimeout` di Tone; poi `decodeAudioData` del file del browser (webm o m4a) e `encodeWav`. Stop durante la registrazione la chiude; durante la coda ('prepara') Play non parte; mentre registra, l'export non parte.
 - **MIDI** (`midi.ts`): `requestMIDIAccess` al tocco di "Collega tastiera MIDI", ascolta anche le tastiere attaccate dopo; le note vanno alla traccia della vista aperta (`setMidiTarget`) e fuori portata salgono o scendono d'ottava (`fitToTrack`).
+- **Pattern** (Fase 5): il pattern aperto sta nelle tracce del progetto, come prima (così tutte le funzioni di `src/core` restano uguali); gli altri in `project.patterns`. `extractPattern`/`applyPattern` scambiano tutto tranne volume, mute e solo (globali, come BPM, swing, tonalità e mix). `patternView(project, id)` dà il progetto "come se" fosse aperto quel pattern (memoria per identità del progetto).
+- **Canzone**: il contatore dello scheduler non ricomincia più da solo; in modalità canzone `blockAt(project, step − songStart)` dice blocco e step dentro il blocco, e `playStep` suona `patternView` di quel blocco. Al cambio di blocco `band.update(vista, 0.005, time)`: le manopole partono all'orario del blocco (`rampTo`/`linearRampTo` con `startTime`); un cambio di strumento elimina la voce vecchia dopo 4 s (`context.setTimeout` di Tone). `setSongMode` a beat acceso parte dalla battuta dopo.
+- **Export della canzone** (`renderSong`): ogni pattern usato si calcola **una volta** con `Tone.Offline` (giro + 2 s di coda), poi le copie si sommano ai loro orari (le code continuano sotto il blocco dopo) e alla fine passa il salvavita (`softClip`). Massimo 6 minuti.
+- **Sampler**: un `ToneBufferSource` per colpo con `start(time, inizio del pezzo, durata − fade)` e fade lineare, così il pezzo non sconfina nel successivo. Intonazione = `playbackRate`, al contrario = copia rovesciata. I byte del suono stanno nel magazzino `campioni` (IndexedDB, versione 2) e si decodificano una volta (`loadSample`); il progetto tiene solo l'id. Il `.json` scaricato li porta in base64 (`samples`) e aprendolo tornano nel magazzino.
+- **Microfono** (`sampleInput.ts`): `getUserMedia` senza filtri del telefono + `MediaRecorder`; mentre registra `audioSession.type = 'play-and-record'`, poi di nuovo `'playback'`. Massimo 60 s contati con `context.setTimeout` di Tone.
+- **Annulla/Ripeti** (`history.ts`): `edit(fn, gruppo)` ricorda il progetto prima della modifica (massimo 100); modifiche con lo stesso gruppo entro 1 s (una manopola girata) sono un passo solo. Cambiare pattern aperto non è un passo; nuovo beat e apri beat svuotano la storia.
 
 ## Comandi
 - `npm run dev`: app in sviluppo su http://localhost:5173/radici/
@@ -120,6 +129,11 @@ docs/        prompt originale, piano e documentazione
 - Tastiera MIDI solo sul computer (Chrome/Edge), nella traccia della vista aperta; su iPhone una riga spiega perché non c'è.
 - **Fase 4**: sesta vista **Dub** (su iPhone i 6 tasti delle viste sono larghi circa 57 px). Gli effetti suonati a mano finiscono nel file con **Registra il mix** (registra l'esibizione, WAV). Il filtro a mano **resta dove lo lasci** (doppio tocco o "Al centro" lo spengono). Il riverbero comune si sceglie **Sala o Molla**, più il tasto **Colpo di molla**. Sirena in 3 tipi: Classica, Sale, Laser.
 - Nel beat (schema v5, `mix`) si salvano EQ, tempo e ripetizioni dell'eco, Sala/Molla, compressione e volume generale; filtro a mano, lanci, sirena e molla no. Groove e kit non toccano il mix.
+- **Fase 5 tutta insieme**. Ogni pattern (A-D) ha **note e suoni** suoi: batteria, basso, accordi, melodia, sampler, giro, kit e manopole. Uguali per tutta la canzone: BPM, swing, tonalità, nome, mix del Dub, volume/mute/solo. Un pattern nuovo parte vuoto con i suoni di A; "Copia il pattern aperto in…" e "Svuota" stanno nella finestra Canzone. Un groove cambia batteria, kit e BPM del pattern aperto.
+- Riga sotto il tamburello: `A B C D` (accesa = quella che modifichi, puntino = quella che suona) e **Canzone**. **↶ ↷** stanno a destra delle pagine 1-8/9-16 (sull'iPhone nella riga dei pattern non c'era posto); sul computer anche Ctrl/Cmd+Z e Ctrl/Cmd+Maiuscolo+Z (o Ctrl+Y).
+- **Finestra Canzone**: "Suona la canzone", blocchi in fila (tocco → Prima, Dopo, Togli; massimo 32; l'ultimo non si toglie), Aggiungi A-D, durata. Con Segui acceso il pattern aperto segue quello che suona; toccare una lettera spegne Segui. Registra (tastiera) spegne "Suona la canzone".
+- **Vista Sampler** (7 viste: su iPhone due file da 4 + 3): Apri un file… o Registra col microfono (massimo 60 s), forma d'onda con i tagli, 8 o 16 pezzi, Parti uguali o Sui colpi, pad da 72 px (un tocco suona e sceglie), inizio del pezzo con −/+ di 10 ms, griglia con una riga per pad. Il sampler ha la sua riga nel Mixer e la sua scheda Suono (senza scelta del suono).
+- Export: "Tutta la canzone" accanto a 1/2/4/8 battute (scelto da solo se la canzone ha più di un blocco).
 
 ## Limiti e note utili
 - **iPhone e modalità silenziosa**: `navigator.audioSession.type = 'playback'` (Safari, iOS 17+), in `src/audio/iosSession.ts`. Nessun test automatico può simularlo: lo prova l'utente sul telefono.
@@ -154,6 +168,14 @@ docs/        prompt originale, piano e documentazione
 - **Su Windows**, fermare un `vite preview` avviato in background lascia acceso il processo `node`: controlla la porta 4173 e chiudilo.
 - `npm audit`: 4 avvisi "moderati" su `glob` e `minimatch` dentro `workbox-build`. Girano solo in build sul PC e non finiscono nell'app. L'unica correzione proposta è declassare il plugin PWA, quindi per ora restano.
 - Chrome avvisa "AudioContext was not allowed to start" al caricamento: è normale, perché l'audio parte al primo tocco.
+- **Microfono su iPhone**: Safari chiede il permesso la prima volta; mentre registra iOS può abbassare le casse o passare all'auricolare (meglio le cuffie). Non provato su un iPhone vero. Il file registrato è compresso (m4a o webm) come Registra il mix.
+- Suoni del sampler: iPhone apre m4a, mp3, wav, aiff; altri formati forse no (l'app lo dice). Massimo 20 MB, si usa il primo minuto: un suono più lungo si tiene come WAV del primo minuto (all'apertura però il telefono lo decodifica tutto una volta, e un mp3 lungo pesa in memoria). Il `.json` con un suono pesa di più (circa 1 MB ogni 30 s di m4a, un terzo in più per il base64). Come i beat, senza app installata iOS può cancellarli dopo 7 giorni.
+- "Sui colpi" cerca dove l'energia sale di colpo (finestre da 10 ms): va bene per voce e batteria, con musica piena meglio "Parti uguali" e ritoccare.
+- Cambio di blocco dal vivo: tipo di filtro e Spinta del nuovo pattern scattano circa 0,1 s prima del blocco; nell'export è tutto preciso. Nell'export della canzone il compressore lavora pattern per pattern (differenza minima rispetto a Registra il mix). Una canzone di 6 minuti usa circa 200 MB di memoria durante l'export: su un iPhone vecchio potrebbe non farcela.
+- Se iOS rifiuta Condividi perché il file (beat con suoni del sampler) ha richiesto troppo tempo, l'app passa al download normale.
+- Un pattern rovinato in un file o nel magazzino torna vuoto, il resto del beat si apre. Un'altra scheda con una Radici vecchia aperta può bloccare l'aggiornamento del magazzino (versione 2): l'app lo dice invece di aspettare.
+- Annulla/Ripeti non sopravvive al ricaricamento della pagina (il beat sì).
+- In `playwright.config.ts` il profilo `computer` ha il microfono finto di Chrome (un suono di prova, già permesso).
 - In questa installazione un hook ("Fact-Forcing Gate") chiede, prima di creare o modificare un file, chi lo usa e l'istruzione dell'utente: va soddisfatto, non aggirato.
 
 ## Stato delle fasi
@@ -163,7 +185,7 @@ docs/        prompt originale, piano e documentazione
 - [x] **Fase 3A**: basso (piano roll, glide), accordi in levare (skank, bubble), tonalità e scala, giro da 1/2/4 battute, giri pronti, basso dagli accordi, 2 strumenti campionati *(da provare dall'utente su iPhone: giro Roots + basso, cambio tonalità, 808 con glide, export)*
 - [x] **Fase 3B**: melodia (synth lead, tromba, sax, trombone), tastiera sullo schermo da suonare e registrare, tastiera MIDI sul computer *(da provare dall'utente su iPhone: tastiera e Registra, tempo del dito, fiati)*
 - [x] **Fase 4**: EQ a 3 bande per traccia, vista Dub (filtro a mano, lancio d'eco, sirena, colpo di molla, eco a tempo, Sala/Molla), master con compressore, limiter, salvavita e VU, Registra il mix in WAV *(da provare dall'utente su iPhone: dub del riddim Roots registrato e mandato su WhatsApp, EQ sul basso, Molla)*
-- [ ] Fase 5: canzone (pattern e arrangiamento), sampler, Annulla/Ripeti
+- [x] **Fase 5**: pattern A-D con note e suoni propri, canzone a blocchi (finestra Canzone, Segui, export di tutta la canzone), sampler (file o microfono, 8/16 pezzi, pad, griglia), Annulla/Ripeti *(da provare dall'utente su iPhone: strofa e ritornello, canzone A A B B A, voce dal microfono nel sampler, export su WhatsApp)*
 - [ ] Fase 6: modalità Impara e **Guida**: il tutorial chiesto dall'utente (uso dell'app, strumenti, sonorità dei generi)
 - [ ] Fase 7: collegamento con Claude
 - [ ] Fase 8 (solo se richiesta): connettore MCP

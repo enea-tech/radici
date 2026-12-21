@@ -9,8 +9,8 @@ import type { Mixer, Strip } from './strip'
 
 export interface DrumKit {
   trigger(hit: Hit, time: number): void
-  /** porta nei circuiti volume, mute/solo e manopole; ramp = secondi per arrivarci senza scatti */
-  update(project: Project, ramp: number): void
+  /** porta nei circuiti volume, mute/solo e manopole; ramp = secondi per arrivarci senza scatti, time = da quando */
+  update(project: Project, ramp: number, time?: number): void
   dispose(): void
 }
 
@@ -71,8 +71,8 @@ export function createDrumKit(bank: SampleBank, mixer: Mixer): DrumKit {
       }
     },
 
-    update(project, ramp) {
-      for (const t of project.drums.tracks) strips[t.id].strip.update(t, isAudible(project, t), ramp)
+    update(project, ramp, time) {
+      for (const t of project.drums.tracks) strips[t.id].strip.update(t, isAudible(project, t), ramp, time)
     },
 
     dispose() {

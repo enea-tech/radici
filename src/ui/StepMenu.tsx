@@ -1,10 +1,10 @@
-import { getTrack, setRoll, setVelocity, type ChannelId, type Roll, type TrackId, type Velocity } from '../core/project'
-import { TRACK_NAMES, VELOCITY_NAMES } from '../data/sounds'
+import { findRow, rowChannel, setRoll, setVelocity, type ChannelId, type Roll, type RowId, type Velocity } from '../core/project'
+import { channelName, rowName, VELOCITY_NAMES } from '../data/sounds'
 import { useBeat } from '../state/useBeat'
 import { Sheet } from './Sheet'
 
 export interface MenuTarget {
-  id: TrackId
+  id: RowId
   step: number
 }
 
@@ -22,7 +22,7 @@ export function StepMenu({ target, onClose, onSound }: Props) {
   return (
     <Sheet
       open={target !== null}
-      title={target ? `${TRACK_NAMES[target.id]}, step ${target.step + 1}` : ''}
+      title={target ? `${rowName(target.id)}, step ${target.step + 1}` : ''}
       onClose={onClose}
     >
       {target && <Scelte {...target} onClose={onClose} onSound={onSound} />}
@@ -31,8 +31,8 @@ export function StepMenu({ target, onClose, onSound }: Props) {
 }
 
 function Scelte({ id, step, onClose, onSound }: MenuTarget & Omit<Props, 'target'>) {
-  const velocity = useBeat((s) => getTrack(s.project, id).steps[step])
-  const roll = useBeat((s) => getTrack(s.project, id).rolls[step])
+  const velocity = useBeat((s) => findRow(s.project, id)?.steps[step] ?? 0)
+  const roll = useBeat((s) => findRow(s.project, id)?.rolls[step] ?? 1)
   const edit = useBeat((s) => s.edit)
 
   return (
@@ -70,8 +70,8 @@ function Scelte({ id, step, onClose, onSound }: MenuTarget & Omit<Props, 'target
         </div>
       </fieldset>
 
-      <button type="button" className="tasto-testo tasto-largo" onClick={() => onSound(id)}>
-        Suono di {TRACK_NAMES[id]}…
+      <button type="button" className="tasto-testo tasto-largo" onClick={() => onSound(rowChannel(id))}>
+        Suono di {channelName(rowChannel(id))}…
       </button>
 
       <div className="foglio__azioni">
