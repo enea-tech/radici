@@ -5,6 +5,7 @@ import { GROOVES } from './data/grooves'
 import { useBeat, type AudioStatus } from './state/useBeat'
 import { Accordi } from './ui/Accordi'
 import { Credits } from './ui/Credits'
+import { Dub } from './ui/Dub'
 import { FileBar } from './ui/FileBar'
 import { Mixer } from './ui/Mixer'
 import { PianoRoll } from './ui/PianoRoll'
@@ -61,13 +62,14 @@ function NotaGroove({ sceglie, onSceglie }: NotaProps) {
   )
 }
 
-type Vista = 'batteria' | 'basso' | 'accordi' | 'melodia' | 'mixer'
+type Vista = 'batteria' | 'basso' | 'accordi' | 'melodia' | 'mixer' | 'dub'
 const VISTE: { id: Vista; nome: string }[] = [
   { id: 'batteria', nome: 'Batteria' },
   { id: 'basso', nome: 'Basso' },
   { id: 'accordi', nome: 'Accordi' },
   { id: 'melodia', nome: 'Melodia' },
   { id: 'mixer', nome: 'Mixer' },
+  { id: 'dub', nome: 'Dub' },
 ]
 
 export default function App() {
@@ -178,6 +180,7 @@ export default function App() {
           onSound={() => setSuono('lead')}
         />
         <Mixer onSound={apriSuono} />
+        <Dub attivo={vista === 'dub'} />
       </main>
 
       <footer className="piede">

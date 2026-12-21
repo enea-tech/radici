@@ -8,7 +8,7 @@ import { findRhythm } from '../data/parts'
 import { createDrumKit, playDrums, type DrumKit } from './drumKit'
 import { createInstrumentTrack, type InstrumentTrack } from './instruments'
 import type { SampleBank } from './sampleBank'
-import { createMixer } from './strip'
+import { createMixer, type Mixer } from './strip'
 
 /** gli accordi stanno un passo dietro, in levare: un po' più piano del basso */
 const CHORD_VELOCITY = 0.8
@@ -18,6 +18,8 @@ export interface Band {
   bass: InstrumentTrack
   chords: InstrumentTrack
   lead: InstrumentTrack
+  /** master, effetti dub e VU */
+  mixer: Mixer
   update(project: Project, ramp?: number): void
   releaseAll(time: number): void
   dispose(): void
@@ -36,10 +38,11 @@ export async function createBand(bank: SampleBank): Promise<Band> {
     bass,
     chords,
     lead,
+    mixer,
     update(project, ramp = 0) {
       drums.update(project, ramp)
       for (const i of instruments) i.update(project, ramp)
-      mixer.setTempo(project.bpm, ramp)
+      mixer.setMix(project.mix, project.bpm, ramp)
     },
     releaseAll(time) {
       for (const i of instruments) i.releaseAll(time)

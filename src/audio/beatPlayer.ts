@@ -15,10 +15,12 @@ import {
   type Project,
 } from '../core/project'
 import { quantizeNote, unswing } from '../core/record'
+import { encodeWav } from '../core/wav'
 import { useBeat } from '../state/useBeat'
 import { createBand, playStep, type Band } from './band'
 import { isAudioSupported, unlockAudio } from './engine'
-import { renderWav } from './exportWav'
+import type { SirenType } from './dub'
+import { renderWav, TAIL_SECONDS } from './exportWav'
 import { findInstrument } from '../data/sounds'
 import { loadBank, loadInstrument } from './sampleBank'
 
@@ -66,9 +68,11 @@ function prepare(): Promise<Band> {
     transport.swingSubdivision = '16n'
     transport.scheduleRepeat(onStep, '16n')
     applyProject(useBeat.getState().project)
+    band.mixer.dub.setHandFilter(useBeat.getState().handFilter, 0)
     // ogni modifica al beat arriva subito al motore audio, anche mentre suona
     useBeat.subscribe((s, prev) => {
       if (s.project !== prev.project) applyProject(s.project)
+      if (s.handFilter !== prev.handFilter) band?.mixer.dub.setHandFilter(s.handFilter, 0.05)
     })
     return band
   })().catch((error) => {
@@ -79,7 +83,9 @@ function prepare(): Promise<Band> {
 }
 
 export async function play() {
-  if (starting || exporting || useBeat.getState().audio === 'suona') return
+  const { audio, mixRec } = useBeat.getState()
+  // mentre Registra il mix prende la coda, il beat resta fermo
+  if (starting || exporting || audio === 'suona' || mixRec === 'prepara') return
   if (!isAudioSupported()) {
     useBeat.setState({ audio: 'nonSupportato', recording: false })
     return
@@ -100,7 +106,13 @@ export async function play() {
   }
 }
 
+/** Stop: se si sta registrando il mix, la registrazione prende ancora la coda e poi si chiude */
 export function stop() {
+  if (useBeat.getState().mixRec === 'registra') return void finishMixRecording()
+  stopBeat()
+}
+
+function stopBeat() {
   if (useBeat.getState().audio !== 'suona') return
   releaseHeld() // un tasto tenuto mentre si registra si scrive fin qui
   Tone.getTransport().stop()
@@ -167,12 +179,14 @@ function heardStep(): number | null {
   return unswing(step, useBeat.getState().project.swing)
 }
 
-/** Lascia tutti i tasti tenuti: Stop, app in secondo piano, tastiera MIDI staccata */
+/** Lascia tutti i tasti tenuti, anche lancio d'eco e sirena: Stop, app in secondo piano, tastiera MIDI staccata */
 export function releaseHeld() {
   for (const key of [...pressed.keys()]) {
     const [track, midi] = key.split(':')
     noteOff(track as NoteTrackId, Number(midi))
   }
+  if (throwHeld) throwEcho(false)
+  if (sirenHeld) siren(null)
 }
 
 // iPhone che va in secondo piano non manda il dito alzato: le note tenute si fermano qui
@@ -208,10 +222,121 @@ export function noteOff(track: NoteTrackId, note: number) {
   edit((p) => recordNote(p, { pitch: midiToNote(midi), start, length, velocity: press.velocity }, track))
 }
 
+// ---------- vista Dub: i gesti dal vivo ----------
+
+let throwHeld = false
+let sirenHeld = false
+let pressedAt = 0 // un dito alzato subito non deve cancellare il colpo appena partito
+
+/** quando suona un gesto dal vivo: adesso, senza l'anticipo dello scheduler */
+const liveNow = (b: Band) => (pressedAt = b.mixer.context.immediate())
+const releaseNow = () => Math.max(Tone.immediate(), pressedAt + 0.02)
+
+/** Il filtro a mano: da -100 (sott'acqua) a +100 (sottile). Resta dove lo lasci, anche a beat fermo */
+export const setHandFilter = (x: number) => useBeat.setState({ handFilter: Math.round(Math.min(100, Math.max(-100, x))) })
+
+/** Lancio d'eco: finché tieni il dito il beat entra nell'eco, poi le ripetizioni vanno avanti da sole */
+export function throwEcho(on: boolean) {
+  throwHeld = on
+  if (!on) return band?.mixer.dub.throwEcho(false, releaseNow())
+  void soundNow((b) => {
+    if (throwHeld) b.mixer.dub.throwEcho(true, liveNow(b))
+  })
+}
+
+/** La sirena suona finché tieni il dito; null = dito alzato */
+export function siren(type: SirenType | null) {
+  sirenHeld = type !== null
+  if (!type) return band?.mixer.dub.sirenOff(releaseNow())
+  void soundNow((b, project) => {
+    if (sirenHeld) b.mixer.dub.sirenOn(type, project.bpm, liveNow(b))
+  })
+}
+
+export const springHit = () => soundNow((b) => b.mixer.dub.springHit(liveNow(b)))
+
+/** VU: il picco in dB di sinistra e destra; null finché l'audio non è pronto */
+export const meterLevels = () => band?.mixer.levels() ?? null
+
+// ---------- Registra il mix ----------
+
+const MIX_MAX_SECONDS = 600
+let recorder: Tone.Recorder | null = null
+let recordStart = 0
+let recordLimit = -1
+
+/** Il registratore del browser (MediaRecorder): c'è su Chrome, Edge e Safari da iOS 14.5 */
+export const mixRecordSupported = () => Tone.Recorder.supported
+
+/** da quanti secondi si registra il mix, per il cronometro */
+export const mixSeconds = () => (recorder && band ? band.mixer.context.immediate() - recordStart : 0)
+
+/** Il tasto Registra il mix: registra quello che esce dalle casse, gesti dal vivo compresi */
+export async function toggleMixRecording() {
+  const { mixRec } = useBeat.getState()
+  if (mixRec === 'registra') return finishMixRecording()
+  if (mixRec === 'prepara' || exporting || recorder || !mixRecordSupported()) return
+  await play()
+  if (!band || recorder || useBeat.getState().audio !== 'suona') return
+  const context = band.mixer.context
+  const rec = new Tone.Recorder({ context })
+  recorder = rec
+  try {
+    band.mixer.output.connect(rec)
+    await rec.start()
+  } catch (error) {
+    console.error('Registrazione del mix non partita:', error)
+    closeRecorder(rec)
+    useBeat.setState({ mixRec: 'errore', mixWav: null })
+    return
+  }
+  recordStart = context.immediate()
+  // al massimo 10 minuti, contati con l'orologio dell'audio: poi si chiude da sola
+  recordLimit = context.setTimeout(() => void finishMixRecording(), MIX_MAX_SECONDS)
+  useBeat.setState({ mixRec: 'registra', mixWav: null })
+  // Stop toccato mentre il registratore partiva: si chiude subito, con la sua coda
+  if (useBeat.getState().audio !== 'suona') void finishMixRecording()
+}
+
+/** Stacca il registratore dal master e lo libera, anche se si è fermato a metà */
+function closeRecorder(rec: Tone.Recorder) {
+  band?.mixer.output.disconnect(rec)
+  if (rec.state === 'started') rec.stop().catch(() => undefined)
+  rec.dispose()
+  recorder = null
+}
+
+/** Ferma il beat, prende 2 s di coda per eco e riverbero e scrive il WAV */
+async function finishMixRecording() {
+  const rec = recorder
+  if (!rec || !band || useBeat.getState().mixRec !== 'registra') return
+  const context = band.mixer.context
+  context.clearTimeout(recordLimit)
+  useBeat.setState({ mixRec: 'prepara' })
+  stopBeat()
+  try {
+    // l'orologio di setTimeout corre avanti di lookAhead: lo si aggiunge per avere 2 s veri di coda
+    await new Promise((done) => context.setTimeout(done, TAIL_SECONDS + context.lookAhead))
+    const blob = await rec.stop()
+    // il browser registra compresso (m4a su iPhone, webm su Chrome): si decodifica e si riscrive in WAV
+    const audio = await context.decodeAudioData(await blob.arrayBuffer())
+    const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i))
+    useBeat.setState({ mixRec: 'pronto', mixWav: new Blob([encodeWav(channels, audio.sampleRate)], { type: 'audio/wav' }) })
+  } catch (error) {
+    console.error('Registrazione del mix non riuscita:', error)
+    useBeat.setState({ mixRec: 'errore', mixWav: null })
+  } finally {
+    closeRecorder(rec)
+  }
+}
+
+/** Il WAV registrato è stato salvato o lasciato: si torna pronti per una registrazione nuova */
+export const clearMixRecording = () => useBeat.setState({ mixRec: 'spento', mixWav: null })
+
 /** Ferma il beat e lo calcola in WAV: le battute richieste più 2 secondi di coda */
 export async function exportAudio(bars: number): Promise<Blob> {
   // Play appena toccato: la band si sta costruendo nel contesto dal vivo e l'export lo cambierebbe a metà
-  if (exporting || starting) throw new Error('Audio occupato: riprova tra un attimo')
+  if (exporting || starting || recorder) throw new Error('Audio occupato: riprova tra un attimo')
   stop()
   exporting = true
   try {

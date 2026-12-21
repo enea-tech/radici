@@ -92,6 +92,33 @@ const OTTAVA: KnobDef = {
   aiuto: () => "Sposta tutto lo strumento più in alto o più in basso. I tasti − e + saltano di un'ottava (12 semitoni) e restano in tonalità.",
 }
 
+const decibel = (v: number) => (v === 0 ? 'piatto' : `${v > 0 ? '+' : '−'}${Math.abs(v)} dB`)
+
+// L'equalizzatore, come i toni di uno stereo: alza o abbassa una zona del suono
+const EQ: KnobDef[] = [
+  {
+    key: 'low',
+    label: 'Bassi',
+    passo: 1,
+    testo: decibel,
+    aiuto: () => 'Sotto i 200 Hz: il corpo di cassa e basso. Alzali per più botta, abbassali se il suono rimbomba.',
+  },
+  {
+    key: 'mid',
+    label: 'Medi',
+    passo: 1,
+    testo: decibel,
+    aiuto: () => 'Attorno a 1 kHz: la voce dello strumento. Abbassali se il mix sembra affollato, alzali per farlo uscire.',
+  },
+  {
+    key: 'high',
+    label: 'Alti',
+    passo: 1,
+    testo: decibel,
+    aiuto: () => 'Sopra i 4 kHz: brillantezza e aria. Alzali per hi-hat che luccicano, abbassali se il suono fischia.',
+  },
+]
+
 // Le avanzate, come in FL Studio: per chi vuole scolpire il suono
 const AVANZATE: KnobDef[] = [
   {
@@ -171,7 +198,7 @@ function Scheda({ id, onClose }: { id: ChannelId; onClose: () => void }) {
   )
 
   // il cursore grande con − e +: la regolazione precisa della manopola scelta
-  const def = [...semplici, ...AVANZATE].find((d) => d.key === scelta)!
+  const def = [...semplici, ...EQ, ...AVANZATE].find((d) => d.key === scelta)!
   const v = valore(scelta)
   const { min, max } = limiti(scelta)
   const dettaglio = (
@@ -199,6 +226,7 @@ function Scheda({ id, onClose }: { id: ChannelId; onClose: () => void }) {
     </div>
   )
   const sceltaAvanzata = AVANZATE.some((d) => d.key === scelta)
+  const sceltaEq = EQ.some((d) => d.key === scelta)
 
   return (
     <>
@@ -240,7 +268,11 @@ function Scheda({ id, onClose }: { id: ChannelId; onClose: () => void }) {
       {!audible && <p className="aiuto aiuto--avviso">Ora questa traccia non si sente: è muta, oppure un'altra traccia è in solo.</p>}
 
       {manopole(semplici)}
-      {!sceltaAvanzata && dettaglio}
+      {!sceltaAvanzata && !sceltaEq && dettaglio}
+
+      <h3 className="scheda__gruppo">EQ: bassi, medi e alti</h3>
+      {manopole(EQ)}
+      {sceltaEq && dettaglio}
 
       <button
         type="button"

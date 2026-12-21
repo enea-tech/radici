@@ -35,20 +35,21 @@ Web app installabile (PWA) per creare beat nello stile dell'utente: reggae e dan
 
 ### Struttura
 ```
-src/core/    logica pura: project.ts (schema v4, tracce, manopole, kit e funzioni che li modificano), projectFile.ts (controlla i file aperti, migra v1/v2/v3 → v4),
+src/core/    logica pura: project.ts (schema v5, tracce, manopole con EQ, mix, kit e funzioni che li modificano), projectFile.ts (controlla i file aperti, migra v1-v4 → v5),
              music.ts (note ↔ MIDI, nomi Do Re Mi, scale, accordi della scala), parts.ts (note di basso e melodia, accordi, giro, tonalità, giri pronti, basso dagli accordi),
              playback.ts (whoPlays, mute/solo, raffiche, stepStart, nota e accordo di ogni step), record.ts (registrazione agganciata ai sedicesimi, messaggi MIDI),
-             soundMath.ts (manopole → secondi, hertz, mandate), wav.ts
-src/audio/   engine.ts (avvio audio, iPhone), sampleBank.ts (campioni della batteria e degli strumenti, decodificati una volta), strip.ts (catena per traccia,
-             riverbero ed eco condivisi), drumKit.ts (voci della batteria), instruments.ts (basso, accordi e melodia: synth o Sampler, voce del beat e voce dal vivo),
-             band.ts (tutto insieme, playStep), beatPlayer.ts (scheduler, play/stop, Prova, tastiera e registrazione, blocco durante l'export),
+             soundMath.ts (manopole → secondi, hertz, mandate; eco, compressore, filtro a mano, salvavita, VU), wav.ts
+src/audio/   engine.ts (avvio audio, iPhone), sampleBank.ts (campioni della batteria e degli strumenti, decodificati una volta), strip.ts (catena per traccia con EQ,
+             riverbero ed eco condivisi, master, comandi dub, VU), dub.ts (anello d'eco, molla, sirena, colpo di molla), drumKit.ts (voci della batteria), instruments.ts (basso, accordi e melodia: synth o Sampler, voce del beat e voce dal vivo),
+             band.ts (tutto insieme, playStep), beatPlayer.ts (scheduler, play/stop, Prova, tastiera e registrazione, gesti dub, Registra il mix, blocco durante l'export),
              midi.ts (tastiera MIDI), exportWav.ts (Tone.Offline)
 src/storage/ db.ts (IndexedDB: beat salvati e lavoro in corso), files.ts (scarica, condividi, apri file)
 src/state/   useBeat.ts: store Zustand (progetto, groove, beat salvato, modifiche non salvate, audio, playhead) e salvataggio automatico.
              Ogni modifica passa da edit(fn) con una funzione di src/core
 src/ui/      componenti e stile (tokens.css = colori, app.css = layout, tamburello.css = tasto Play). FileBar (barra in alto e finestre
              dei file), SoundSheet (scheda Suono), Manopola, Mixer, StepGrid, StepMenu, Sheet (finestra che sale dal basso),
-             PianoRoll (viste Basso e Melodia), Tastiera (tastiera da suonare e tastiera MIDI), Accordi (vista Accordi), TonalitaField (tonalità, scala, giro)
+             PianoRoll (viste Basso e Melodia), Tastiera (tastiera da suonare e tastiera MIDI), Accordi (vista Accordi), TonalitaField (tonalità, scala, giro),
+             Dub (vista Dub: filtro a mano, pad, eco, riverbero, master, VU, Registra il mix)
 src/data/    sounds.ts (23 suoni di batteria, 10 strumenti, nomi delle tracce), kits.ts (6 kit per genere), grooves.ts (groove pronti come testo '3...2...'),
              parts.ts (ritmi degli accordi, giri pronti in gradi '1 1 4 4', linee di basso come testo 'R--.R.5.')
 public/      icon.svg, campioni 808 in public/samples/tr808/, basso elettrico, chitarra, tromba, sax e trombone in public/samples/strumenti/ (ognuno con CREDITI.txt)
@@ -59,7 +60,7 @@ docs/        prompt originale, piano e documentazione
 - Il tamburello è il tasto Play: al primo tocco sblocca l'audio, prepara la batteria e avvia il Transport.
 - `sampleBank.ts`: scarica e decodifica i campioni una volta sola (in parallelo, ognuno con il suo errore) e taglia il silenzio in coda. Bongo, darbuka e tamburello sono sintetizzati con `Tone.Offline`, **uno alla volta**: due `Tone.Offline` insieme si rubano il contesto audio globale.
 - Ogni colpo è un `ToneBufferSource` nuovo (intonazione = `playbackRate`, attacco e rilascio = fade, lunghezza = durata). Va sempre impostato `onended`: solo così Tone libera la voce.
-- Catena per traccia: filtro → spinta (`WaveShaper`, collegato solo se serve) → `Channel` (volume, pan) → `Limiter(-1)`. Dal canale partono due mandate (`Gain` collegati a mano) verso un riverbero e un eco condivisi. Le mandate `send`/`receive` di Tone non si usano: hanno un elenco unico per tutti i contesti e nell'export si rompono.
+- Catena per traccia: filtro → spinta (`WaveShaper`, collegato solo se serve) → EQ (scaffale basso 200 Hz, campana 1 kHz, scaffale alto 4 kHz; a 0 dB è piatto) → `Channel` (volume, pan) → bus asciutto. Dal canale partono due mandate (`Gain` collegati a mano) verso il riverbero e l'eco condivisi. Le mandate `send`/`receive` di Tone non si usano: hanno un elenco unico per tutti i contesti e nell'export si rompono.
 - **Lo stesso codice** (`createDrumKit` e `playStep`) suona dal vivo e nell'export: il WAV suona come l'app. L'export usa `stepStart` (swing compreso) e aggiunge 2 s di coda; durante il calcolo il Play è bloccato.
 - `beatPlayer.ts`: `scheduleRepeat(onStep, '16n')`; a ogni sedicesimo legge il progetto **attuale** dallo store, chiede a `whoPlays` chi suona e programma i colpi all'orario `time` di Tone. Le raffiche dividono lo step in parti uguali. La luce dello step passa da `getDraw()`.
 - Swing: `transport.swing = swing / 100` con `swingSubdivision = '16n'` (50% = sensazione a terzina). Tone ritarda i sedicesimi dispari di 2/3 × swing, quindi le raffiche usano la durata vera dello step (`stepLength` in `playback.ts`), non il sedicesimo pieno.
@@ -74,6 +75,11 @@ docs/        prompt originale, piano e documentazione
 - **Melodia** (Fase 3B): terza traccia a note (`lead`), stesso piano roll e stesse funzioni del basso con il parametro `track` (`'bass' | 'lead'`); portate in `NOTE_RANGE`, la melodia parte due ottave sopra (`trackBase`). Suoni: Synth lead (`MonoSynth` a dente di sega, glide), tromba, sax, trombone.
 - **Voce dal vivo**: ogni strumento ha due voci sullo stesso circuito. Quella del beat la usa solo lo scheduler; tastiera, MIDI e Prova usano l'altra, così una nota a mano non cancella le note già programmate. Sulla voce dal vivo ogni nota parte almeno 2 ms dopo la precedente (`liveTime`): Tone rifiuta due partenze nello stesso istante.
 - **Registrare**: `noteOn` segna dove eravamo nel beat (`transport.getTicksAtTime(immediate − ritardo d'uscita)`, in sedicesimi), `noteOff` scrive la nota con `quantizeNote` (inizio al sedicesimo più vicino, durata tenuta, almeno 1) e `recordNote` (toglie le note che copre). Le note dal vivo partono con `triggerAttack`/`triggerRelease` all'istante: niente timer. Con lo swing il tempo sentito torna sulla griglia dritta (`unswing`). Stop, app in secondo piano e tastiera MIDI staccata lasciano i tasti tenuti (`releaseHeld`).
+- **Master** (Fase 4): bus asciutto + ritorni di riverbero ed eco → filtro a mano (passa-basso e passa-alto in fila, al centro aperti) → `Compressor` → volume generale → `Limiter(-1)` → **salvavita** (`WaveShaper` con `softClip`: dritto fino a 0,9, sopra arrotonda, non arriva mai a 1) → uscita. Dal salvavita partono il VU (`Meter` a 2 canali, picco) e il registratore.
+- Le manopole in dB si muovono con `linearRampTo` (`moveDb`): `rampTo` sui decibel è esponenziale. Attenzione: ogni rampa che parte da 0 passa da 0,0000001 (`setRampPoint`), e la soglia del compressore (massimo 0 dB) lo rifiuta: per questo resta a −0,1.
+- **Eco**: anello fatto in casa (ritardo → passa-alto 150 Hz → passa-basso 3 kHz → ritorno, al massimo 0,95), tempo da BPM e divisione (`echoSeconds`). **Molla**: due anelli corti (33 e 41 ms) con 6 filtri passa-tutto ciascuno, sinistra e destra. La mandata Riverbero delle tracce va a Sala (`Tone.Reverb`) o Molla con un deviatore di due guadagni.
+- **Gesti dub** (`beatPlayer.ts`, solo dal vivo): lancio d'eco = guadagno dal bus asciutto all'eco (rampa 5 ms); sirena = `Oscillator` + `LFO` nuovi a ogni pressione, che si eliminano da soli a `onstop`; colpo di molla = 40 ms di rumore nella molla; filtro a mano dallo store (`handFilter`), anche a beat fermo. Il dito alzato aspetta almeno 20 ms dalla pressione, così un tocco brevissimo si sente.
+- **Registra il mix**: `Tone.Recorder` attaccato all'uscita; massimo 10 minuti e 2 s di coda contati con `context.setTimeout` di Tone; poi `decodeAudioData` del file del browser (webm o m4a) e `encodeWav`. Stop durante la registrazione la chiude; durante la coda ('prepara') Play non parte; mentre registra, l'export non parte.
 - **MIDI** (`midi.ts`): `requestMIDIAccess` al tocco di "Collega tastiera MIDI", ascolta anche le tastiere attaccate dopo; le note vanno alla traccia della vista aperta (`setMidiTarget`) e fuori portata salgono o scendono d'ottava (`fitToTrack`).
 
 ## Comandi
@@ -112,6 +118,8 @@ docs/        prompt originale, piano e documentazione
 - **Fase 3B**: vista **Melodia** (5 viste: Batteria · Basso · Accordi · Melodia · Mixer), una nota alla volta come il basso, senza "Basso dagli accordi". Tasto **Tastiera** in Basso e Melodia: resta attaccata in fondo allo schermo; con Blocco scala 2 file da 7 note della scala (nota di casa in oro), senza un pianoforte di un'ottava dal Do più vicino; Ottava −/+.
 - **Registra** (pallino rosso, l'unico rosso fuori dal mute): fa partire il beat se è fermo, ogni giro aggiunge note, una nota suonata sopra un'altra la sostituisce; si spegne con un tocco o con Stop.
 - Tastiera MIDI solo sul computer (Chrome/Edge), nella traccia della vista aperta; su iPhone una riga spiega perché non c'è.
+- **Fase 4**: sesta vista **Dub** (su iPhone i 6 tasti delle viste sono larghi circa 57 px). Gli effetti suonati a mano finiscono nel file con **Registra il mix** (registra l'esibizione, WAV). Il filtro a mano **resta dove lo lasci** (doppio tocco o "Al centro" lo spengono). Il riverbero comune si sceglie **Sala o Molla**, più il tasto **Colpo di molla**. Sirena in 3 tipi: Classica, Sale, Laser.
+- Nel beat (schema v5, `mix`) si salvano EQ, tempo e ripetizioni dell'eco, Sala/Molla, compressione e volume generale; filtro a mano, lanci, sirena e molla no. Groove e kit non toccano il mix.
 
 ## Limiti e note utili
 - **iPhone e modalità silenziosa**: `navigator.audioSession.type = 'playback'` (Safari, iOS 17+), in `src/audio/iosSession.ts`. Nessun test automatico può simularlo: lo prova l'utente sul telefono.
@@ -121,7 +129,11 @@ docs/        prompt originale, piano e documentazione
 - Su iPhone i file passano sempre dal pannello **Condividi**: la cartella si sceglie lì.
 - Il WAV pesa circa 10 MB al minuto. Niente MP3: servirebbe una libreria da valutare per licenza.
 - I suoni sintetizzati e le manopole dei kit sono progettati con regole di sintesi, **senza ascolto**: vanno giudicati a orecchio dall'utente.
-- Con tutte le manopole al massimo (riverbero, eco e intonazione insieme su ogni traccia) il picco può toccare il massimo: il limiter non ferma del tutto i colpi più rapidi.
+- Il limiter di Tone non ferma del tutto i colpi più rapidi: dalla Fase 4 li arrotonda il salvavita in fondo al master, quindi il WAV non arriva mai al massimo. Con EQ e compressione al massimo il suono si "schiaccia" un po', ma non gracchia.
+- **Registra il mix** usa il registratore del browser (Safari da iOS 14.5): va provato sul telefono vero. Lo schermo deve restare acceso (in secondo piano iOS ferma l'audio). Il file passa da un formato compresso prima di diventare WAV: qualità da buon m4a.
+- Molla, sirena, eco "a nastro" e compressore sono progettati con le regole della sintesi, **senza ascolto**: li giudica l'utente. Il VU segna il picco, non la media. Con 3 filtri EQ per 11 tracce l'export è un po' più lento (3 export di fila nei test: circa 17 s).
+- Pad Lancio d'eco e Sirena con VoiceOver: se il doppio tocco arriva solo come click fanno da interruttore (un tocco accende, uno spegne); se iOS manda anche il dito giù e su, il suono parte e si ferma subito, come la tastiera. Non è provato su un iPhone vero.
+- Il VU e il cronometro di Registra il mix si ridisegnano con `requestAnimationFrame` solo con la vista Dub aperta: con la finestra nascosta non si muovono (l'audio sì).
 - Nei test Playwright il selettore di file di Chrome e il pannello Condividi sono finestre del sistema: i test li spengono e usano il download normale. Ogni test apre l'app con `apri(page)`, che aspetta `.app`: l'app si disegna solo dopo aver letto il lavoro in corso.
 - **VoiceOver e manopole**: la manopola è un `role="slider"` (frecce col passo dei −/+, Canc = valore di partenza). Lo scorrimento su/giù di VoiceOver non è provato su un iPhone vero; in alternativa c'è il cursore della scheda Suono.
 - "Salva e scarica il file": su iPhone Condividi si apre dopo il salvataggio nell'app; se iOS lo blocca, il beat è comunque salvato e si scarica da I miei beat.
@@ -150,7 +162,7 @@ docs/        prompt originale, piano e documentazione
 - [x] **Fase 2**: salvataggio con nome (IndexedDB e file), lavoro in corso salvato da solo, export WAV, scheda Suono con manopole, 6 kit, 8 campioni 808 nuovi e il tamburello *(da provare dall'utente su iPhone: salva e riapri, export su WhatsApp, manopole)*
 - [x] **Fase 3A**: basso (piano roll, glide), accordi in levare (skank, bubble), tonalità e scala, giro da 1/2/4 battute, giri pronti, basso dagli accordi, 2 strumenti campionati *(da provare dall'utente su iPhone: giro Roots + basso, cambio tonalità, 808 con glide, export)*
 - [x] **Fase 3B**: melodia (synth lead, tromba, sax, trombone), tastiera sullo schermo da suonare e registrare, tastiera MIDI sul computer *(da provare dall'utente su iPhone: tastiera e Registra, tempo del dito, fiati)*
-- [ ] Fase 4: mixer ed effetti dub (EQ, filtro a mano, delay dal vivo, molla, sirena, master con compressore e VU)
+- [x] **Fase 4**: EQ a 3 bande per traccia, vista Dub (filtro a mano, lancio d'eco, sirena, colpo di molla, eco a tempo, Sala/Molla), master con compressore, limiter, salvavita e VU, Registra il mix in WAV *(da provare dall'utente su iPhone: dub del riddim Roots registrato e mandato su WhatsApp, EQ sul basso, Molla)*
 - [ ] Fase 5: canzone (pattern e arrangiamento), sampler, Annulla/Ripeti
 - [ ] Fase 6: modalità Impara e **Guida**: il tutorial chiesto dall'utente (uso dell'app, strumenti, sonorità dei generi)
 - [ ] Fase 7: collegamento con Claude

@@ -2,7 +2,7 @@
 // Ogni funzione restituisce un progetto nuovo e non tocca quello vecchio.
 import type { Key, ScaleId } from './music'
 
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5
 export const STEP_COUNT = 16
 export const BPM_MIN = 60
 export const BPM_MAX = 160
@@ -42,6 +42,10 @@ export interface SoundSettings {
   filter: 'lowpass' | 'highpass'
   /** il campione suona dalla fine all'inizio */
   reverse: boolean
+  /** EQ: bassi, medi e alti in dB, da -12 a +12 (0 = piatto) */
+  low: number
+  mid: number
+  high: number
 }
 
 export type NumericSetting = Exclude<keyof SoundSettings, 'filter' | 'reverse'>
@@ -57,6 +61,9 @@ export const SETTING_LIMITS: Record<NumericSetting, { min: number; max: number }
   release: { min: 0, max: 100 },
   resonance: { min: 0, max: 100 },
   pan: { min: -100, max: 100 },
+  low: { min: -12, max: 12 },
+  mid: { min: -12, max: 12 },
+  high: { min: -12, max: 12 },
 }
 
 export const DEFAULT_SETTINGS: SoundSettings = {
@@ -72,6 +79,9 @@ export const DEFAULT_SETTINGS: SoundSettings = {
   pan: 0,
   filter: 'lowpass',
   reverse: false,
+  low: 0,
+  mid: 0,
+  high: 0,
 }
 
 /** Quello che ogni traccia ha in comune: il suono, le sue manopole e il mix */
@@ -122,6 +132,26 @@ export interface ChordTrack extends Channel {
   rhythm: string
 }
 
+/** Il tempo dell'eco: un quarto, un ottavo puntato (il classico del dub), un ottavo, una terzina */
+export const ECHO_TIMES = ['4n', '8n.', '8n', '8t'] as const
+export type EchoTime = (typeof ECHO_TIMES)[number]
+
+/** Il mix di tutto il beat: riverbero comune, eco e master */
+export interface Mix {
+  /** il riverbero dove vanno le manopole Riverbero delle tracce */
+  reverb: 'sala' | 'molla'
+  echoTime: EchoTime
+  /** 0-100: quante volte l'eco ripete */
+  echoRepeats: number
+  /** 0-100: compressore del master; 0 = spento */
+  compress: number
+  /** 0-1: volume generale */
+  volume: number
+}
+
+/** Il mix di partenza suona come prima della Fase 4: sala, ottavo puntato, compressore spento */
+export const DEFAULT_MIX: Mix = { reverb: 'sala', echoTime: '8n.', echoRepeats: 37, compress: 0, volume: 1 }
+
 /** Battute del giro di basso e accordi; la batteria (1 battuta) si ripete sotto */
 export const BAR_OPTIONS = [1, 2, 4] as const
 export type Bars = (typeof BAR_OPTIONS)[number]
@@ -140,6 +170,7 @@ export interface Project {
   bass: NoteTrack
   chords: ChordTrack
   lead: NoteTrack
+  mix: Mix
 }
 
 /** Un kit: il suono e le manopole di ogni traccia */
@@ -247,7 +278,25 @@ export function createProject(): Project {
     bass: { ...emptyChannel('bass'), notes: [] },
     chords: { ...emptyChannel('chords'), slots: [null, null], rhythm: DEFAULT_RHYTHM },
     lead: { ...emptyChannel('lead'), notes: [] },
+    mix: DEFAULT_MIX,
   }
+}
+
+/** Porta qualsiasi valore nei limiti del mix: lo usano setMix e la lettura dei file */
+export function readMix(raw: unknown): Mix {
+  const m: Record<string, unknown> = typeof raw === 'object' && raw !== null ? { ...raw } : {}
+  const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
+  return {
+    reverb: m.reverb === 'molla' ? 'molla' : 'sala',
+    echoTime: ECHO_TIMES.find((t) => t === m.echoTime) ?? DEFAULT_MIX.echoTime,
+    echoRepeats: clamp(Math.round(num(m.echoRepeats, DEFAULT_MIX.echoRepeats)), 0, 100),
+    compress: clamp(Math.round(num(m.compress, DEFAULT_MIX.compress)), 0, 100),
+    volume: clamp(num(m.volume, DEFAULT_MIX.volume), 0, 1),
+  }
+}
+
+export function setMix<K extends keyof Mix>(project: Project, key: K, value: Mix[K]): Project {
+  return { ...project, mix: readMix({ ...project.mix, [key]: value }) }
 }
 
 export function emptyChannel(id: InstrumentId): Channel {

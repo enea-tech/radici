@@ -3,6 +3,7 @@ import {
   applyGroove,
   applyKit,
   createProject,
+  DEFAULT_MIX,
   DEFAULT_SETTINGS,
   DEFAULT_SOUNDS,
   getTrack,
@@ -11,6 +12,7 @@ import {
   rollsFromText,
   setBpm,
   setFilterType,
+  setMix,
   setName,
   setRoll,
   setSoundSetting,
@@ -39,7 +41,7 @@ const kitProva: Kit = {
 describe('createProject', () => {
   it('crea un beat vuoto, versione 3, 90 BPM, 8 tracce da 16 step, manopole neutre', () => {
     const p = createProject()
-    expect(p.schemaVersion).toBe(4)
+    expect(p.schemaVersion).toBe(5)
     expect(p.kit).toBe('808')
     expect(p.bpm).toBe(90)
     expect(p.swing).toBe(0)
@@ -240,5 +242,24 @@ describe('suoni e manopole', () => {
     expect(p.name).toBe('Sole e mare')
     expect(setName(p, '   ')).toBe(p)
     expect(setName(p, 'x'.repeat(100)).name).toHaveLength(60)
+  })
+})
+
+describe('mix (Fase 4)', () => {
+  it('setMix tiene i valori nei limiti e non tocca il resto', () => {
+    const p = createProject()
+    expect(setMix(p, 'echoRepeats', 140).mix.echoRepeats).toBe(100)
+    expect(setMix(p, 'compress', 33.6).mix.compress).toBe(34)
+    expect(setMix(p, 'volume', -1).mix.volume).toBe(0)
+    expect(setMix(p, 'reverb', 'molla').mix).toEqual({ ...DEFAULT_MIX, reverb: 'molla' })
+    expect(setMix(p, 'echoTime', '8t').drums).toBe(p.drums)
+  })
+
+  it('EQ da -12 a +12 dB; groove e kit non toccano il mix', () => {
+    const p = setMix(createProject(), 'reverb', 'molla')
+    expect(getTrack(setSoundSetting(p, 'kick', 'low', 30), 'kick').settings.low).toBe(12)
+    expect(getTrack(setSoundSetting(p, 'kick', 'high', -30), 'kick').settings.high).toBe(-12)
+    const kit: Kit = { id: 'k', name: 'K', style: 'x', sounds: DEFAULT_SOUNDS }
+    expect(applyKit(p, kit).mix.reverb).toBe('molla')
   })
 })

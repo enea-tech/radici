@@ -5,6 +5,8 @@ import { GROOVES, START_GROOVE_ID } from '../data/grooves'
 import { askPersistence, deleteBeat, getBeat, loadWork, newId, putBeat, saveWork, type SavedBeat } from '../storage/db'
 
 export type AudioStatus = 'spento' | 'carica' | 'suona' | 'errore' | 'nonSupportato'
+/** Registra il mix: spento, sta registrando, sta preparando il WAV, WAV pronto, non riuscito */
+export type MixRecStatus = 'spento' | 'registra' | 'prepara' | 'pronto' | 'errore'
 
 interface BeatState {
   project: Project
@@ -19,6 +21,11 @@ interface BeatState {
   playhead: number
   /** il tasto Registra: quello che si suona sulla tastiera finisce nel piano roll */
   recording: boolean
+  /** il filtro a mano della vista Dub, da -100 a 100: è un gesto dal vivo, non si salva nel beat */
+  handFilter: number
+  mixRec: MixRecStatus
+  /** il WAV di Registra il mix, pronto da salvare o condividere */
+  mixWav: Blob | null
   /** ogni modifica passa da una funzione di src/core */
   edit: (change: (p: Project) => Project) => void
   chooseGroove: (id: string) => void
@@ -44,6 +51,9 @@ export const useBeat = create<BeatState>()((set, get) => ({
   audio: 'spento',
   playhead: -1,
   recording: false,
+  handFilter: 0,
+  mixRec: 'spento',
+  mixWav: null,
   edit: (change) => set((s) => ({ project: change(s.project), dirty: true })),
   chooseGroove: (id) => {
     const groove = GROOVES.find((g) => g.id === id)

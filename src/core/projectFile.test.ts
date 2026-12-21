@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addNote, applyProgression, setBars } from './parts'
-import { createProject, DEFAULT_SOUNDS, getTrack, setRoll, setSoundSetting, setTrackSound, toggleStep } from './project'
+import { createProject, DEFAULT_MIX, DEFAULT_SOUNDS, getTrack, setMix, setRoll, setSoundSetting, setTrackSound, toggleStep } from './project'
 import { parseProject, ProjectFileError, projectToText, type Catalog } from './projectFile'
 
 const catalogo: Catalog = {
@@ -21,7 +21,25 @@ describe('parseProject', () => {
     p = addNote(addNote(p, { pitch: 'A1', start: 0, length: 4 }), { pitch: 'C2', start: 20, length: 2, velocity: 2, glide: true })
     p = applyProgression(p, { id: 'x', style: 'x', scales: ['minore'], degrees: '1 1 4 4', rhythm: 'bubble' })
     p = addNote(setTrackSound(p, 'lead', 'tromba'), { pitch: 'E4', start: 6, length: 3, velocity: 1 }, 'lead')
+    p = setSoundSetting(setMix(setMix(p, 'reverb', 'molla'), 'echoTime', '4n'), 'bass', 'low', 6)
     expect(leggi(JSON.parse(projectToText(p)))).toEqual(p)
+  })
+
+  it('aggiorna un beat della versione 4: mix di partenza ed EQ piatto, il resto uguale', () => {
+    const v4 = copia(setSoundSetting(createProject(), 'kick', 'tone', 40))
+    v4.schemaVersion = 4
+    delete v4.mix
+    for (const t of v4.drums.tracks) for (const k of ['low', 'mid', 'high']) delete t.settings[k]
+    const p = leggi(v4)
+    expect(p.schemaVersion).toBe(5)
+    expect(p.mix).toEqual(DEFAULT_MIX)
+    expect(getTrack(p, 'kick').settings).toMatchObject({ tone: 40, low: 0, mid: 0, high: 0 })
+  })
+
+  it('il mix rovinato torna nei limiti', () => {
+    const f = copia(createProject())
+    f.mix = { reverb: 'cantina', echoTime: '2n', echoRepeats: 500, compress: -3, volume: 7 }
+    expect(leggi(f).mix).toEqual({ ...DEFAULT_MIX, echoRepeats: 100, compress: 0, volume: 1 })
   })
 
   it('aggiorna un beat della versione 3: tutto uguale, con la melodia vuota', () => {
@@ -29,7 +47,7 @@ describe('parseProject', () => {
     v3.schemaVersion = 3
     delete v3.lead
     const p = leggi(v3)
-    expect(p.schemaVersion).toBe(4)
+    expect(p.schemaVersion).toBe(5)
     expect(p.lead).toEqual(createProject().lead)
     expect(p.bass.notes).toHaveLength(1)
   })
@@ -40,7 +58,7 @@ describe('parseProject', () => {
     for (const k of ['key', 'bars', 'bass', 'chords']) delete v2[k]
     v2.drums.tracks[0].steps[4] = 2
     const p = leggi(v2)
-    expect(p).toMatchObject({ schemaVersion: 4, key: { root: 'A', scale: 'minore' }, bars: 1 })
+    expect(p).toMatchObject({ schemaVersion: 5, key: { root: 'A', scale: 'minore' }, bars: 1 })
     expect(p.bass).toEqual(createProject().bass)
     expect(p.chords).toEqual(createProject().chords)
     expect(getTrack(p, 'kick').steps[4]).toBe(2)
@@ -82,7 +100,7 @@ describe('parseProject', () => {
     for (const t of v1.drums.tracks) delete t.settings
     v1.drums.tracks[0].steps[0] = 3
     const p = leggi(v1)
-    expect(p.schemaVersion).toBe(4)
+    expect(p.schemaVersion).toBe(5)
     expect(p.kit).toBe('808')
     expect(getTrack(p, 'kick').settings.tone).toBe(100)
     expect(getTrack(p, 'kick').steps[0]).toBe(3)
@@ -121,7 +139,7 @@ describe('parseProject', () => {
     [null, 'non è un beat di Radici'],
     [{ ciao: 1 }, 'non è un beat di Radici'],
     [{ schemaVersion: 1, drums: { tracks: [{ id: 'chitarra' }] } }, 'non è un beat di Radici'],
-    [{ ...copia(createProject()), schemaVersion: 5 }, 'versione più nuova'],
+    [{ ...copia(createProject()), schemaVersion: 6 }, 'versione più nuova'],
   ])('rifiuta con un messaggio chiaro: %j', (data, messaggio) => {
     expect(() => leggi(data)).toThrow(ProjectFileError)
     expect(() => leggi(data)).toThrow(messaggio)

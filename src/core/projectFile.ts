@@ -14,6 +14,7 @@ import {
   emptyTrack,
   INSTRUMENT_SOUNDS,
   NAME_MAX,
+  readMix,
   SCHEMA_VERSION,
   SETTING_LIMITS,
   setBpm,
@@ -128,7 +129,8 @@ function readChords(v: unknown, bars: Bars, catalog: Catalog): ChordTrack {
  * Trasforma quello che arriva da fuori in un progetto valido della versione attuale.
  * La forma deve essere giusta; i numeri fuori misura tornano nei limiti e i suoni
  * sconosciuti diventano quelli di base. I file della versione 1 (Fase 1) partono con le manopole neutre,
- * quelli della 1 e della 2 con basso e accordi vuoti in La minore, quelli fino alla 3 senza melodia.
+ * quelli della 1 e della 2 con basso e accordi vuoti in La minore, quelli fino alla 3 senza melodia,
+ * quelli fino alla 4 con il mix di partenza e l'EQ piatto.
  */
 export function parseProject(data: unknown, catalog: Catalog): Project {
   if (!isObject(data) || !isObject(data.drums) || !Array.isArray(data.drums.tracks)) throw new ProjectFileError(NON_RADICI)
@@ -155,6 +157,7 @@ export function parseProject(data: unknown, catalog: Catalog): Project {
     bass: readNotes(data.bass, project, 'bass', catalog.bass),
     chords: readChords(data.chords, bars, catalog),
     lead: readNotes(data.lead, project, 'lead', catalog.lead),
+    mix: readMix(data.mix),
   }
   return setSwing(setBpm(full, num(data.bpm, BPM_DEFAULT)), num(data.swing, 0))
 }

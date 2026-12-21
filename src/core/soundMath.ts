@@ -1,5 +1,6 @@
 // Dalle manopole (0-100) ai valori veri del suono: secondi, hertz, guadagno.
 // Le curve sono esponenziali perché l'orecchio sente i rapporti, non le differenze.
+import type { EchoTime } from './project'
 
 const expMap = (v: number, min: number, max: number) => min * (max / min) ** (v / 100)
 
@@ -30,5 +31,42 @@ export function driveShape(drive: number): (x: number) => number {
 /** Durata di un sedicesimo, in secondi */
 export const sixteenthSeconds = (bpm: number) => 60 / bpm / 4
 
-/** Eco a tempo: un ottavo puntato, il classico delay del dub */
-export const echoSeconds = (bpm: number) => (60 / bpm) * 0.75
+/** quanti battiti dura ogni tempo dell'eco */
+const ECHO_BEATS: Record<EchoTime, number> = { '4n': 1, '8n.': 0.75, '8n': 0.5, '8t': 1 / 3 }
+
+/** Eco a tempo: di partenza un ottavo puntato, il classico delay del dub */
+export const echoSeconds = (bpm: number, time: EchoTime = '8n.') => (60 / bpm) * ECHO_BEATS[time]
+
+/** Ripetizioni dell'eco → ritorno dell'anello: mai sopra 0,95, così l'eco quasi infinita non esplode */
+export const echoFeedback = (repeats: number) => (Math.min(100, Math.max(0, repeats)) / 100) * 0.95
+
+/**
+ * Compressore del master: a 0 non fa niente (rapporto 1). Più si alza, più la soglia scende e il rapporto sale;
+ * il recupero (makeup) rimette metà del volume tolto ai colpi forti, così il mix sembra più pieno.
+ */
+export function compressorSettings(amount: number) {
+  const a = Math.min(100, Math.max(0, amount)) / 100
+  const threshold = -24 * a
+  const ratio = 1 + 5 * a
+  return { threshold, ratio, makeupDb: 0.5 * -threshold * (1 - 1 / ratio) }
+}
+
+/**
+ * Il filtro a mano: da -100 (sott'acqua, toglie gli alti) a +100 (sottile, toglie i bassi). Al centro è spento:
+ * passa-basso a 20 kHz e passa-alto a 20 Hz. Allontanandosi dal centro il filtro "canta" un po' di più.
+ */
+export function handFilter(x: number) {
+  const v = Math.min(100, Math.max(-100, x)) / 100
+  const q = 0.7 + 4.3 * Math.abs(v)
+  if (Math.abs(v) < 0.03) return { lowpass: 20000, highpass: 20, q: 0.7 }
+  return v < 0 ? { lowpass: 20000 * (150 / 20000) ** -v, highpass: 20, q } : { lowpass: 20000, highpass: 20 * (4000 / 20) ** v, q }
+}
+
+/** Il salvavita in fondo al master: dritto fino a 0,9, sopra arrotonda i picchi e non arriva mai a 1 (il WAV non gracchia) */
+export function softClip(x: number) {
+  const a = Math.abs(x)
+  return a <= 0.9 ? x : Math.sign(x) * (0.9 + 0.08 * Math.tanh((a - 0.9) / 0.08))
+}
+
+/** VU: da dB a quanto è piena la barra, 0-1 (sotto -48 dB vuota, a 0 dB piena) */
+export const meterHeight = (db: number) => (Number.isFinite(db) ? Math.min(1, Math.max(0, (db + 48) / 48)) : 0)

@@ -230,7 +230,7 @@ test('ogni comando visibile è grande almeno 44 px', async ({ page }) => {
   const manopole = await page.locator('[role=slider]:visible').evaluateAll((els) =>
     els.map((e) => [e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)]),
   )
-  expect(manopole).toHaveLength(11)
+  expect(manopole).toHaveLength(14)
   expect(manopole.filter(([, w, h]) => Number(w) < 44 || Number(h) < 44)).toEqual([])
   await page.keyboard.press('Escape')
   await apriFile(page)
@@ -256,6 +256,9 @@ test('ogni comando visibile è grande almeno 44 px', async ({ page }) => {
   await controlla('tastiera a scala su iPhone')
   await melodia.getByRole('button', { name: 'Blocco scala' }).click()
   await controlla('tastiera a pianoforte su iPhone')
+  // la vista Dub, con i pad e le scelte dell'eco
+  await vista(page, 'Dub')
+  await controlla('vista Dub su iPhone')
 })
 
 test('la pagina Crediti nomina la fonte dei campioni', async ({ page }) => {
@@ -358,7 +361,7 @@ test('scarica il file del progetto e lo riapre; un file rotto viene rifiutato', 
   const file = await download
   expect(file.suggestedFilename()).toBe('Viaggio.json')
   const percorso = await file.path()
-  expect(JSON.parse(await readFile(percorso, 'utf8'))).toMatchObject({ schemaVersion: 4, name: 'Viaggio', bpm: 90 })
+  expect(JSON.parse(await readFile(percorso, 'utf8'))).toMatchObject({ schemaVersion: 5, name: 'Viaggio', bpm: 90 })
 
   await (await apriFile(page)).getByRole('button', { name: 'Nuovo beat' }).click()
   await expect(step(page, 'Kick', 1)).toHaveAttribute('aria-pressed', 'false')
@@ -389,8 +392,11 @@ async function esportaUnaBattuta(page: Page) {
   await salva.click()
   const file = await download
   expect(file.suggestedFilename()).toBe('Il mio beat.wav')
-  const wav = await readFile(await file.path())
+  return leggiWav(await readFile(await file.path()))
+}
 
+/** Durata (secondi) e picco (0-32767) di un WAV a 16 bit */
+function leggiWav(wav: Buffer) {
   expect(wav.toString('ascii', 0, 4)).toBe('RIFF')
   expect(wav.toString('ascii', 8, 12)).toBe('WAVE')
   const canali = wav.readUInt16LE(22)
@@ -532,6 +538,7 @@ test('basso: metti e togli una nota, basso dagli accordi, la tonalità sposta tu
 })
 
 test('il WAV contiene anche basso, accordi e melodia', async ({ page }) => {
+  test.setTimeout(60_000) // tre export di fila: con gli altri test in parallelo superano i 30 s
   const errori = raccogliErrori(page)
   await apri(page)
   test.skip(!(await haAudioWeb(page)), "Questo browser di prova non ha l'audio web (WebKit su Windows)")
@@ -640,5 +647,129 @@ test('tastiera MIDI: si collega, suona e registra nella traccia aperta', async (
   // il Do5 della tastiera finisce nella melodia, forte; il basso resta vuoto
   await expect(melodia(page).locator('.cella[data-parte="inizio"][aria-label^="Do 5"]')).toHaveCount(1)
   await expect(page.locator('.pannello-basso .cella[data-parte]')).toHaveCount(0)
+  expect(errori).toEqual([])
+})
+
+const dub = (page: Page) => page.locator('.pannello-dub')
+
+test('vista Dub: il filtro a mano è dal vivo, eco e riverbero restano nel beat', async ({ page }) => {
+  const errori = raccogliErrori(page)
+  await apri(page)
+  await vista(page, 'Dub')
+  const filtro = dub(page).getByRole('slider', { name: 'Filtro a mano' })
+  await expect(filtro).toHaveAttribute('aria-valuetext', 'spento')
+  await filtro.fill('-60')
+  await expect(filtro).toHaveAttribute('aria-valuetext', /^sott'acqua/)
+  await dub(page).getByRole('button', { name: 'Al centro' }).click()
+  await expect(filtro).toHaveAttribute('aria-valuetext', 'spento')
+  await filtro.fill('50')
+  await expect(filtro).toHaveAttribute('aria-valuetext', /^sottile/)
+
+  await dub(page).getByRole('button', { name: 'Molla', exact: true }).click()
+  await dub(page).getByRole('button', { name: 'Terzina', exact: true }).click()
+  const ripetizioni = dub(page).getByRole('slider', { name: 'Ripetizioni' })
+  await ripetizioni.focus()
+  await page.keyboard.press('ArrowUp')
+  await expect(ripetizioni).toHaveAttribute('aria-valuenow', '42')
+  await page.waitForTimeout(600) // il lavoro in corso si scrive dopo 0,4 s
+
+  await apri(page)
+  await vista(page, 'Dub')
+  await expect(dub(page).getByRole('button', { name: 'Molla', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dub(page).getByRole('button', { name: 'Terzina', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  // un pad tenuto con la tastiera suona finché tieni il tasto, poi si spegne
+  const sirena = dub(page).getByRole('button', { name: 'Sirena', exact: true })
+  await sirena.focus()
+  await page.keyboard.down(' ')
+  await expect(sirena).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.up(' ')
+  await expect(sirena).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Enter')
+  await expect(sirena).toHaveAttribute('aria-pressed', 'false')
+  await expect(dub(page).getByRole('slider', { name: 'Ripetizioni' })).toHaveAttribute('aria-valuenow', '42')
+  // il filtro a mano è un gesto: dopo il ricaricamento torna al centro
+  await expect(dub(page).getByRole('slider', { name: 'Filtro a mano' })).toHaveAttribute('aria-valuetext', 'spento')
+  expect(errori).toEqual([])
+})
+
+test("l'EQ di una traccia si regola nella scheda Suono e resta salvato", async ({ page }) => {
+  await apri(page)
+  await vediMixer(page)
+  await page.getByRole('button', { name: /^Suono di Kick:/ }).click()
+  const bassi = page.getByRole('dialog', { name: 'Suono di Kick' }).getByRole('slider', { name: 'Bassi', exact: true })
+  await expect(bassi).toHaveAttribute('aria-valuetext', 'piatto')
+  await bassi.focus()
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp')
+  await expect(bassi).toHaveAttribute('aria-valuetext', '+3 dB')
+  await page.waitForTimeout(600)
+
+  await apri(page)
+  await vediMixer(page)
+  await page.getByRole('button', { name: /^Suono di Kick:/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Suono di Kick' }).getByRole('slider', { name: 'Bassi', exact: true })).toHaveAttribute(
+    'aria-valuenow',
+    '3',
+  )
+})
+
+test('Dub dal vivo: pad, VU e Registra il mix danno un WAV che suona', async ({ page }) => {
+  const errori = raccogliErrori(page)
+  await apri(page)
+  test.skip(!(await haAudioWeb(page)), "Questo browser di prova non ha l'audio web (WebKit su Windows)")
+  await vista(page, 'Dub')
+  await page.getByRole('button', { name: 'Play' }).click()
+  // il VU sale mentre il beat suona
+  await expect.poll(() => dub(page).locator('.vu__barra').first().getAttribute('data-db'), { timeout: 5000 }).toMatch(/^-?\d/)
+  await expect.poll(async () => Number(await dub(page).locator('.vu__barra').first().getAttribute('data-db'))).toBeGreaterThan(-30)
+
+  const registra = dub(page).getByRole('button', { name: 'Registra il mix' })
+  await registra.click()
+  await expect(registra).toHaveAttribute('aria-pressed', 'true')
+  for (const nome of ["Lancio d'eco", 'Sirena']) {
+    const pad = dub(page).getByRole('button', { name: nome })
+    await pad.hover()
+    await page.mouse.down()
+    await expect(pad).toHaveAttribute('aria-pressed', 'true')
+    await page.waitForTimeout(400)
+    await page.mouse.up()
+    await expect(pad).toHaveAttribute('aria-pressed', 'false')
+  }
+  await dub(page).getByRole('button', { name: 'Colpo di molla' }).click()
+  await page.waitForTimeout(500)
+  await registra.click()
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible() // il beat si ferma
+  const salva = dub(page).getByRole('button', { name: 'Salva o condividi' })
+  await expect(salva).toBeVisible({ timeout: 15_000 })
+
+  const download = page.waitForEvent('download')
+  await salva.click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('Il mio beat dub.wav')
+  const { secondi, picco } = leggiWav(await readFile(await file.path()))
+  expect(secondi).toBeGreaterThan(3) // circa 1,5 s di esibizione più 2 s di coda
+  expect(picco).toBeGreaterThan(1000)
+  await expect(dub(page).getByRole('status').filter({ hasText: 'salvato' })).toBeVisible()
+  expect(errori).toEqual([])
+})
+
+test('il WAV con EQ, molla e compressione suona e non gracchia', async ({ page }) => {
+  const errori = raccogliErrori(page)
+  await apri(page)
+  test.skip(!(await haAudioWeb(page)), "Questo browser di prova non ha l'audio web (WebKit su Windows)")
+  await vista(page, 'Dub')
+  await dub(page).getByRole('button', { name: 'Molla', exact: true }).click()
+  const compressione = dub(page).getByRole('slider', { name: 'Compressione' })
+  await compressione.focus()
+  await page.keyboard.press('End')
+  await vediMixer(page)
+  await page.getByRole('button', { name: /^Suono di Kick:/ }).click()
+  const scheda = page.getByRole('dialog', { name: 'Suono di Kick' })
+  await scheda.getByRole('slider', { name: 'Bassi', exact: true }).focus()
+  await page.keyboard.press('End')
+  await scheda.getByRole('button', { name: 'Fatto' }).click()
+
+  const { picco } = await esportaUnaBattuta(page)
+  expect(picco).toBeGreaterThan(3000)
+  expect(picco).toBeLessThan(32767)
   expect(errori).toEqual([])
 })
