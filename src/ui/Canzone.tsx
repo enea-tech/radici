@@ -9,9 +9,9 @@ import { Sheet } from './Sheet'
 const minuti = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 
 /** La finestra Canzone: i pattern in fila, come intro, strofa e ritornello */
-export function Canzone({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function Canzone({ open, onClose, onImpara }: { open: boolean; onClose: () => void; onImpara: () => void }) {
   return (
-    <Sheet open={open} title="Canzone" onClose={onClose}>
+    <Sheet open={open} title="Canzone" onClose={onClose} onAiuto={onImpara} aiuto="Impara: come funzionano pattern e canzone">
       {open && <Fila onClose={onClose} />}
     </Sheet>
   )

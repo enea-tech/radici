@@ -34,6 +34,8 @@ interface BeatState {
   playMode: 'pattern' | 'canzone'
   /** il blocco della canzone che si sente adesso, -1 se non suona la canzone */
   songBlock: number
+  /** l'esempio della modalità Impara che suona al posto del beat (il beat non cambia); null se nessuno */
+  esempio: string | null
   /**
    * Ogni modifica passa da una funzione di src/core. group unisce in un passo solo di Annulla
    * le modifiche dello stesso gesto (una manopola girata, un cursore trascinato)
@@ -72,6 +74,7 @@ export const useBeat = create<BeatState>()((set, get) => ({
   history: emptyHistory(),
   playMode: 'pattern',
   songBlock: -1,
+  esempio: null,
   edit: (change, group) =>
     set((s) => {
       const project = change(s.project)

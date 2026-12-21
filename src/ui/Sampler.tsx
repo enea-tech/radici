@@ -191,7 +191,13 @@ function Fonte({ attivo, nome, onNuovo, onAvviso }: FonteProps) {
     <div className="sampler__fonte">
       <p className="sampler__nome">{nome || 'Nessun suono'}</p>
       <div className="sampler__tasti">
-        <button type="button" className="tasto-testo" aria-disabled={occupato} onClick={() => !occupato && input.current?.click()}>
+        <button
+          type="button"
+          className="tasto-testo"
+          aria-disabled={occupato}
+          data-aiuto="Apri un file audio dal computer (m4a, mp3, wav…). Si usa il primo minuto."
+          onClick={() => !occupato && input.current?.click()}
+        >
           Apri un file…
         </button>
         {micSupported() && (
@@ -200,6 +206,7 @@ function Fonte({ attivo, nome, onNuovo, onAvviso }: FonteProps) {
             className="tasto-testo registra"
             aria-pressed={mic === 'registra'}
             aria-disabled={mic === 'prepara' || apre}
+            data-aiuto="Registra col microfono, al massimo 60 secondi. Meglio con le cuffie."
             onClick={() => !apre && void registra()}
           >
             <span className="registra__pallino" aria-hidden="true" />
@@ -323,17 +330,17 @@ function Taglio({ buffer, sampler, onAvviso }: TaglioProps) {
   }
   return (
     <div className="sampler__taglio">
-      <div className="segmenti" role="group" aria-label="In quanti pezzi">
+      <div className="segmenti" role="group" aria-label="In quanti pezzi" data-aiuto="In quanti pezzi tagliare il suono: uno per pad.">
         {PAD_COUNTS.map((c) => (
           <button key={c} type="button" aria-pressed={n === c} onClick={() => n !== c && uguali(c)}>
             {c} pezzi
           </button>
         ))}
       </div>
-      <button type="button" className="tasto-testo" onClick={() => uguali(n)}>
+      <button type="button" className="tasto-testo" data-aiuto="Taglia il suono in pezzi della stessa lunghezza." onClick={() => uguali(n)}>
         Parti uguali
       </button>
-      <button type="button" className="tasto-testo" aria-disabled={!buffer} onClick={suiColpi}>
+      <button type="button" className="tasto-testo" aria-disabled={!buffer} data-aiuto="Taglia dove il suono batte più forte: va bene per voce e batteria." onClick={suiColpi}>
         Sui colpi
       </button>
     </div>
@@ -360,6 +367,7 @@ function PadCampione({ i, scelto, durata, onScegli }: PadProps) {
       data-scelto={scelto || undefined}
       aria-current={scelto || undefined}
       aria-label={`Pad ${i + 1}, ${secondi(durata)}`}
+      data-aiuto="Un tocco suona il pezzo e lo sceglie: sotto ne sposti l’inizio."
       // col dito suona appena tocchi; da tastiera e VoiceOver arriva solo il click
       onPointerDown={() => {
         dalDito.current = true

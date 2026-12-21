@@ -39,7 +39,8 @@ src/core/    logica pura: project.ts (schema v6, tracce, sampler, manopole con E
              song.ts (pattern A-D, canzone a blocchi, blockAt, patternView), chop.ts (tagli del sampler: parti uguali e sui colpi), history.ts (Annulla/Ripeti),
              music.ts (note ↔ MIDI, nomi Do Re Mi, scale, accordi della scala), parts.ts (note di basso e melodia, accordi, giro, tonalità, giri pronti, basso dagli accordi),
              playback.ts (whoPlays, mute/solo, raffiche, stepStart, nota e accordo di ogni step), record.ts (registrazione agganciata ai sedicesimi, messaggi MIDI),
-             soundMath.ts (manopole → secondi, hertz, mandate; eco, compressore, filtro a mano, salvavita, VU), wav.ts
+             soundMath.ts (manopole → secondi, hertz, mandate; eco, compressore, filtro a mano, salvavita, VU), wav.ts,
+             idee.ts (generatore di idee a regole: dadi con seme, scheletro + ornamenti, catene di accordi, basso, melodia)
 src/audio/   engine.ts (avvio audio, iPhone), sampleBank.ts (campioni della batteria e degli strumenti, decodificati una volta), strip.ts (catena per traccia con EQ,
              riverbero ed eco condivisi, master, comandi dub, VU), dub.ts (anello d'eco, molla, sirena, colpo di molla), drumKit.ts (voci della batteria), instruments.ts (basso, accordi e melodia: synth o Sampler, voce del beat e voce dal vivo),
              band.ts (tutto insieme, playStep), beatPlayer.ts (scheduler, play/stop, Prova, tastiera e registrazione, gesti dub, Registra il mix, blocco durante l'export),
@@ -52,9 +53,11 @@ src/ui/      componenti e stile (tokens.css = colori, app.css = layout, tamburel
              dei file), SoundSheet (scheda Suono), Manopola, Mixer, StepGrid, StepMenu, Sheet (finestra che sale dal basso),
              PianoRoll (viste Basso e Melodia), Tastiera (tastiera da suonare e tastiera MIDI), Accordi (vista Accordi), TonalitaField (tonalità, scala, giro),
              Dub (vista Dub: filtro a mano, pad, eco, riverbero, master, VU, Registra il mix), PatternBar (A-D, Canzone, Annulla/Ripeti),
-             Canzone (finestra dell'arrangiamento), Sampler (vista Sampler: suono, forma d'onda, tagli, pad, griglia)
-src/data/    sounds.ts (23 suoni di batteria, 10 strumenti, nomi delle tracce), kits.ts (6 kit per genere), grooves.ts (groove pronti come testo '3...2...'),
-             parts.ts (ritmi degli accordi, giri pronti in gradi '1 1 4 4', linee di basso come testo 'R--.R.5.')
+             Canzone (finestra dell'arrangiamento), Sampler (vista Sampler: suono, forma d'onda, tagli, pad, griglia),
+             Impara (finestra con Strumenti, Generi, Lezioni, Idee, Guida), Idee (generatore), Tour (giro guidato), Suggerimento (fumetto del mouse)
+src/data/    sounds.ts (23 suoni di batteria, 10 strumenti, nomi delle tracce), kits.ts (7 kit per genere), grooves.ts (groove pronti come testo '3...2...'),
+             parts.ts (ritmi degli accordi, giri pronti in gradi '1 1 4 4', linee di basso come testo 'R--.R.5.'), stili.ts (8 stili del generatore),
+             impara/ (esempi.ts: ricette degli esempi da sentire; strumenti.ts, generi.ts, lezioni.ts, guida.ts: testi di Impara e tappe del giro guidato)
 public/      icon.svg, campioni 808 in public/samples/tr808/, basso elettrico, chitarra, tromba, sax e trombone in public/samples/strumenti/ (ognuno con CREDITI.txt)
 docs/        prompt originale, piano e documentazione
 ```
@@ -89,6 +92,7 @@ docs/        prompt originale, piano e documentazione
 - **Export della canzone** (`renderSong`): ogni pattern usato si calcola **una volta** con `Tone.Offline` (giro + 2 s di coda), poi le copie si sommano ai loro orari (le code continuano sotto il blocco dopo) e alla fine passa il salvavita (`softClip`). Massimo 6 minuti.
 - **Sampler**: un `ToneBufferSource` per colpo con `start(time, inizio del pezzo, durata − fade)` e fade lineare, così il pezzo non sconfina nel successivo. Intonazione = `playbackRate`, al contrario = copia rovesciata. I byte del suono stanno nel magazzino `campioni` (IndexedDB, versione 2) e si decodificano una volta (`loadSample`); il progetto tiene solo l'id. Il `.json` scaricato li porta in base64 (`samples`) e aprendolo tornano nel magazzino.
 - **Microfono** (`sampleInput.ts`): `getUserMedia` senza filtri del telefono + `MediaRecorder`; mentre registra `audioSession.type = 'play-and-record'`, poi di nuovo `'playback'`. Massimo 60 s contati con `context.setTimeout` di Tone.
+- **Esempi di Impara** (Fase 6): `playExample(id, progetto)` mette il progetto dell'esempio nella variabile `example` di `beatPlayer.ts`; `heard()`, `onStep` e `applyProject` (BPM e swing) usano lui al posto del beat. Stesso motore, nessun circuito nuovo; il beat, le modifiche non salvate e Annulla non cambiano. Lo store ha `esempio` (id che suona o null). Un esempio nuovo prende il posto di quello che suona senza ripartire; `stopExample`, Stop e la chiusura di Impara lo fermano. Niente esempi durante l'export o Registra il mix.
 - **Annulla/Ripeti** (`history.ts`): `edit(fn, gruppo)` ricorda il progetto prima della modifica (massimo 100); modifiche con lo stesso gruppo entro 1 s (una manopola girata) sono un passo solo. Cambiare pattern aperto non è un passo; nuovo beat e apri beat svuotano la storia.
 
 ## Comandi
@@ -134,6 +138,11 @@ docs/        prompt originale, piano e documentazione
 - **Finestra Canzone**: "Suona la canzone", blocchi in fila (tocco → Prima, Dopo, Togli; massimo 32; l'ultimo non si toglie), Aggiungi A-D, durata. Con Segui acceso il pattern aperto segue quello che suona; toccare una lettera spegne Segui. Registra (tastiera) spegne "Suona la canzone".
 - **Vista Sampler** (7 viste: su iPhone due file da 4 + 3): Apri un file… o Registra col microfono (massimo 60 s), forma d'onda con i tagli, 8 o 16 pezzi, Parti uguali o Sui colpi, pad da 72 px (un tocco suona e sceglie), inizio del pezzo con −/+ di 10 ms, griglia con una riga per pad. Il sampler ha la sua riga nel Mixer e la sua scheda Suono (senza scelta del suono).
 - Export: "Tutta la canzone" accanto a 1/2/4/8 battute (scelto da solo se la canzone ha più di un blocco).
+- **Fase 6**: niente vista nuova. Il tasto **"?"** (accanto a ↶ ↷, e nel Mixer, nella scheda Suono, nella finestra Canzone) apre **Impara** sulla scheda giusta. 5 sezioni: Strumenti (12 schede con Senti e Portami lì), Generi (8 schede con Senti un esempio e Usalo nel mio beat, che chiede conferma se il pattern ha note), Lezioni (6, con la domanda "quale senti?" e "Provalo nel tuo beat"), Idee, Guida (8 capitoli con Portami lì e "Fai il giro guidato").
+- Gli **esempi** suonano al posto del beat senza toccarlo; chiudendo Impara si torna al beat, fermo.
+- **Idee**: 8 stili (gli stessi dei generi; Dub = Steppers), parti a scelta, scrive nel pattern aperto con `edit()` e fa partire il beat; "Un'altra idea", un solo "Annulla", "Usa velocità e swing del genere" a parte. Usa la tonalità del beat. Kit nuovo **Latino** (claves, conga).
+- **Giro guidato**: invito la prima volta (`localStorage` `radici-tour` = `visto`), 12 tappe sui tasti con `data-tour` (11 da 700 px in su: niente Segui). Il riquadro va dalla parte opposta al tasto.
+- **Fumetti** (solo mouse o Tab): attributo `data-aiuto` sul comando o sul gruppo; compaiono dopo 0,5 s.
 
 ## Limiti e note utili
 - **iPhone e modalità silenziosa**: `navigator.audioSession.type = 'playback'` (Safari, iOS 17+), in `src/audio/iosSession.ts`. Nessun test automatico può simularlo: lo prova l'utente sul telefono.
@@ -176,6 +185,11 @@ docs/        prompt originale, piano e documentazione
 - Un pattern rovinato in un file o nel magazzino torna vuoto, il resto del beat si apre. Un'altra scheda con una Radici vecchia aperta può bloccare l'aggiornamento del magazzino (versione 2): l'app lo dice invece di aspettare.
 - Annulla/Ripeti non sopravvive al ricaricamento della pagina (il beat sì).
 - In `playwright.config.ts` il profilo `computer` ha il microfono finto di Chrome (un suono di prova, già permesso).
+- Testi, esempi, schede dei generi e regole del generatore (Fase 6) sono scritti con le regole dei generi, **senza ascolto**: li giudica l'utente. Le lezioni non segnano quali hai già fatto.
+- I fumetti esistono solo col mouse o col Tab: sul telefono ci sono i "?". VoiceOver non li legge (non sono collegati al comando): le cose importanti stanno già nel nome del comando o nelle righe d'aiuto.
+- Il giro guidato tiene il fuoco (`aria-modal`, il Tab torna su Avanti), ma col dito i tasti dietro restano toccabili. Con VoiceOver su un iPhone vero non è provato.
+- Gli esempi si fermano chiudendo Impara: se Impara si chiude mentre l'audio si sta ancora accendendo, il beat non parte al loro posto (`playExample` lo ferma).
+- Nei test Playwright `beforeEach` segna il giro come visto; solo il test del giro lo toglie.
 - In questa installazione un hook ("Fact-Forcing Gate") chiede, prima di creare o modificare un file, chi lo usa e l'istruzione dell'utente: va soddisfatto, non aggirato.
 
 ## Stato delle fasi
@@ -186,6 +200,6 @@ docs/        prompt originale, piano e documentazione
 - [x] **Fase 3B**: melodia (synth lead, tromba, sax, trombone), tastiera sullo schermo da suonare e registrare, tastiera MIDI sul computer *(da provare dall'utente su iPhone: tastiera e Registra, tempo del dito, fiati)*
 - [x] **Fase 4**: EQ a 3 bande per traccia, vista Dub (filtro a mano, lancio d'eco, sirena, colpo di molla, eco a tempo, Sala/Molla), master con compressore, limiter, salvavita e VU, Registra il mix in WAV *(da provare dall'utente su iPhone: dub del riddim Roots registrato e mandato su WhatsApp, EQ sul basso, Molla)*
 - [x] **Fase 5**: pattern A-D con note e suoni propri, canzone a blocchi (finestra Canzone, Segui, export di tutta la canzone), sampler (file o microfono, 8/16 pezzi, pad, griglia), Annulla/Ripeti *(da provare dall'utente su iPhone: strofa e ritornello, canzone A A B B A, voce dal microfono nel sampler, export su WhatsApp)*
-- [ ] Fase 6: modalità Impara e **Guida**: il tutorial chiesto dall'utente (uso dell'app, strumenti, sonorità dei generi)
+- [x] **Fase 6**: modalità Impara (schede di strumenti e generi con esempi, 6 lezioni con la domanda, generatore di idee), Guida a capitoli, giro guidato, fumetti col mouse *(da provare dall'utente su iPhone: giro guidato, "?" nel Basso, lezione In levare, idea Reggaeton e Annulla, Guida con Portami lì)*
 - [ ] Fase 7: collegamento con Claude
 - [ ] Fase 8 (solo se richiesta): connettore MCP

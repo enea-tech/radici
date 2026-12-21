@@ -14,6 +14,8 @@ interface Props {
   onChange: (value: number) => void
   /** un tocco senza trascinare: la manopola diventa quella regolata dal cursore grande */
   onSelect: () => void
+  /** il fumetto del mouse: a cosa serve */
+  aiuto?: string
 }
 
 const CORSA_PX = 180 // trascinando di tanto in su si va dal minimo al massimo
@@ -30,7 +32,7 @@ const arco = (da: number, a: number) =>
 const TASTI: Record<string, number> = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }
 
 /** Manopola da girare col dito (su e giù), col mouse o con le frecce; doppio tocco o Canc = valore di partenza */
-export function Manopola({ label, value, min, max, reset, step, valueText, selected, onChange, onSelect }: Props) {
+export function Manopola({ label, value, min, max, reset, step, valueText, selected, onChange, onSelect, aiuto }: Props) {
   const drag = useRef<{ y: number; start: number; moved: boolean } | null>(null)
   const lastTap = useRef(-1000)
   const limita = (v: number) => Math.min(max, Math.max(min, Math.round(v)))
@@ -89,6 +91,7 @@ export function Manopola({ label, value, min, max, reset, step, valueText, selec
       role="slider"
       tabIndex={0}
       aria-label={label}
+      data-aiuto={aiuto && `${aiuto} Trascina su e giù; doppio clic = valore di partenza.`}
       aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={value}

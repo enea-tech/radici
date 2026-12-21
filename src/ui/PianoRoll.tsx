@@ -109,7 +109,13 @@ export function PianoRoll({ track, attivo, page, bar, onBar, onMenu, onSound }: 
         <h2 id={titoloId} className="pannello__titolo">
           {testi.nome}
         </h2>
-        <button type="button" className="tasto-testo" aria-label={`Suono ${testi.del}: ${soundLabel(sound)}`} onClick={onSound}>
+        <button
+          type="button"
+          className="tasto-testo"
+          aria-label={`Suono ${testi.del}: ${soundLabel(sound)}`}
+          data-aiuto="Cambia il suono e regola le manopole."
+          onClick={onSound}
+        >
           {soundLabel(sound)}
         </button>
       </div>
@@ -128,7 +134,12 @@ export function PianoRoll({ track, attivo, page, bar, onBar, onMenu, onSound }: 
                 ))}
               </select>
             </label>
-            <button type="button" className="tasto-testo tasto-testo--pieno" onClick={scriviBasso}>
+            <button
+              type="button"
+              className="tasto-testo tasto-testo--pieno"
+              data-aiuto="Scrive una linea di basso che segue gli accordi, nello stile scelto a fianco."
+              onClick={scriviBasso}
+            >
               Basso dagli accordi
             </button>
           </div>
@@ -141,7 +152,7 @@ export function PianoRoll({ track, attivo, page, bar, onBar, onMenu, onSound }: 
           <span className="campo__nome" id={durataId}>
             Durata (step)
           </span>
-          <div className="segmenti" role="group" aria-labelledby={durataId}>
+          <div className="segmenti" role="group" aria-labelledby={durataId} data-aiuto="Quanti step dura una nota nuova.">
             {DURATE.map((d) => (
               <button key={d} type="button" aria-pressed={durata === d} aria-label={`${d} step`} onClick={() => setDurata(d)}>
                 {d}
@@ -149,10 +160,22 @@ export function PianoRoll({ track, attivo, page, bar, onBar, onMenu, onSound }: 
             ))}
           </div>
         </div>
-        <button type="button" className="tasto-testo tasto-scelta" aria-pressed={blocco} onClick={() => setBlocco((b) => !b)}>
+        <button
+          type="button"
+          className="tasto-testo tasto-scelta"
+          aria-pressed={blocco}
+          data-aiuto="Blocco scala: mostra solo le note della scala, quelle che non stonano."
+          onClick={() => setBlocco((b) => !b)}
+        >
           Blocco scala
         </button>
-        <button type="button" className="tasto-testo tasto-scelta" aria-pressed={tastiera} onClick={() => setTastiera((t) => !t)}>
+        <button
+          type="button"
+          className="tasto-testo tasto-scelta"
+          aria-pressed={tastiera}
+          data-aiuto="Apre una tastiera da suonare e da registrare, in fondo allo schermo."
+          onClick={() => setTastiera((t) => !t)}
+        >
           Tastiera
         </button>
         {bars > 1 && (
@@ -171,7 +194,13 @@ export function PianoRoll({ track, attivo, page, bar, onBar, onMenu, onSound }: 
         )}
       </div>
 
-      <div className="roll" data-pagina={page} role="group" aria-label={`Note ${testi.del}, battuta ${bar + 1}`}>
+      <div
+        className="roll"
+        data-pagina={page}
+        role="group"
+        aria-label={`Note ${testi.del}, battuta ${bar + 1}`}
+        data-aiuto="Ogni riga è una nota, ogni colonna uno step. Clic per mettere o togliere; tasto destro per forza, durata e glide."
+      >
         {righe.map((midi) => (
           <Riga
             key={midi}
@@ -193,7 +222,13 @@ export function PianoRoll({ track, attivo, page, bar, onBar, onMenu, onSound }: 
           ? 'Ora un tocco su una nota apre forza, durata e glide.'
           : `Tocca una casella per mettere una nota (con la durata scelta sopra), toccala di nuovo per toglierla. Tienila premuta per forza, durata e glide (la nota scivola nella successiva, come il basso 808). ${testi.nome === 'Basso' ? 'Il basso suona' : 'La melodia suona'} una nota alla volta: una nota nuova accorcia quella prima. Blocco scala mostra solo le note che stanno bene nella tonalità.`}
       </p>
-      <button type="button" className="tasto-testo tasto-scelta" aria-pressed={sceglie} onClick={() => setSceglie((v) => !v)}>
+      <button
+        type="button"
+        className="tasto-testo tasto-scelta"
+        aria-pressed={sceglie}
+        data-aiuto="Acceso, un tocco su una nota apre forza, durata e glide invece di toglierla."
+        onClick={() => setSceglie((v) => !v)}
+      >
         Scegli forza e glide
       </button>
       {tastiera && (

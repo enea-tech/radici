@@ -37,7 +37,13 @@ export function Accordi({ onSound }: { onSound: () => void }) {
         <h2 id="accordi-titolo" className="pannello__titolo">
           Accordi
         </h2>
-        <button type="button" className="tasto-testo" aria-label={`Suono degli accordi: ${soundLabel(sound)}`} onClick={onSound}>
+        <button
+          type="button"
+          className="tasto-testo"
+          aria-label={`Suono degli accordi: ${soundLabel(sound)}`}
+          data-aiuto="Cambia il suono degli accordi e regola le manopole."
+          onClick={onSound}
+        >
           {soundLabel(sound)}
         </button>
       </div>
@@ -45,7 +51,7 @@ export function Accordi({ onSound }: { onSound: () => void }) {
 
       <fieldset className="scelta">
         <legend>Giri pronti</legend>
-        <div className="giri">
+        <div className="giri" data-aiuto="Giri pronti: una fila di accordi già fatta per la tua scala. Un tocco la mette nel giro.">
           {giri.map((g) => (
             <button
               key={g.id}
@@ -61,7 +67,7 @@ export function Accordi({ onSound }: { onSound: () => void }) {
         </div>
       </fieldset>
 
-      <div className="caselle" role="group" aria-label="Accordi del giro">
+      <div className="caselle" role="group" aria-label="Accordi del giro" data-aiuto="Due caselle per battuta: tocca per scegliere l’accordo.">
         {Array.from({ length: slots.length / 2 }, (_, b) => (
           <div key={b} className="caselle__battuta">
             <span className="caselle__nome">Battuta {b + 1}</span>

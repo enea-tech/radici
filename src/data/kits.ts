@@ -60,6 +60,14 @@ export const KITS: Kit[] = [
     sounds: { rimshot: '808-claves', shaker: 'tamburello', perc: 'darbuka' },
     settings: { kick: { pitch: -1, tone: 60 }, shaker: { reverb: 15 }, perc: { reverb: 20 } },
   }),
+  kit({
+    id: 'latino',
+    name: 'Latino',
+    style: 'cumbia, salsa',
+    // claves sul rimshot per la clave, maracas e conga
+    sounds: { kick: '808-kick-corta', rimshot: '808-claves', perc: '808-conga' },
+    settings: { rimshot: { pan: -20 }, shaker: { pan: 25 }, perc: { pan: 15, reverb: 10 } },
+  }),
 ]
 
 /** Il kit con quel nome; se non c'è (file vecchio o di un'altra versione) quello di base */

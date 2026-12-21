@@ -14,7 +14,11 @@ export function GrooveField() {
   }
 
   return (
-    <select aria-label="Groove pronto" value={grooveId} onChange={(e) => onGroove(e.target.value)}>
+    <select
+      aria-label="Groove pronto"
+      data-tour="groove"
+      data-aiuto="Groove pronto: un ritmo di batteria già fatto, con kit e velocità del genere. Cambia il pattern aperto."
+      value={grooveId} onChange={(e) => onGroove(e.target.value)}>
       {GROOVES.map((g) => (
         <option key={g.id} value={g.id}>
           {g.name} ({g.style})
@@ -30,8 +34,8 @@ export function TempoFields() {
   const edit = useBeat((s) => s.edit)
 
   return (
-    <div className="tempo">
-      <div className="campo">
+    <div className="tempo" data-tour="tempo">
+      <div className="campo" data-aiuto="Velocità in BPM, battiti al minuto: vale per tutta la canzone.">
         <span className="campo__nome">
           Velocità <span className="campo__valore">{bpm} BPM</span>
         </span>
@@ -53,7 +57,7 @@ export function TempoFields() {
         </div>
       </div>
 
-      <div className="campo">
+      <div className="campo" data-aiuto="Swing: ritarda un sedicesimo ogni due, così il ritmo dondola. 0% = dritto.">
         <span className="campo__nome">
           Swing <span className="campo__valore">{swing}%</span>
         </span>

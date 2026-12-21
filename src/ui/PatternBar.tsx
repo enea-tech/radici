@@ -36,7 +36,13 @@ export function PatternBar({ segui, onScelta, onCanzone }: Props) {
 
   return (
     <div className="pattern-barra">
-      <div className="segmenti segmenti--pattern" role="group" aria-label="Pattern da modificare">
+      <div
+        className="segmenti segmenti--pattern"
+        role="group"
+        aria-label="Pattern da modificare"
+        data-tour="pattern"
+        data-aiuto="Pattern A-D: sezioni del beat con note e suoni propri. Quella accesa è quella che modifichi, il puntino quella che suona."
+      >
         {PATTERN_IDS.map((id, i) => (
           <button
             key={id}
@@ -57,6 +63,8 @@ export function PatternBar({ segui, onScelta, onCanzone }: Props) {
         data-acceso={canzone || undefined}
         aria-haspopup="dialog"
         aria-label={canzone ? 'Canzone, accesa' : undefined}
+        data-tour="canzone"
+        data-aiuto="Canzone: metti i pattern in fila (strofa, ritornello…) e suona tutto il pezzo."
         onClick={onCanzone}
       >
         Canzone
@@ -86,12 +94,12 @@ export function AnnullaRipeti() {
   }, [undo, redo])
 
   return (
-    <div className="segmenti segmenti--annulla" role="group" aria-label="Annulla e Ripeti">
+    <div className="segmenti segmenti--annulla" role="group" aria-label="Annulla e Ripeti" data-tour="annulla">
       {/* aria-disabled e non disabled: il tasto spento tiene il fuoco, VoiceOver non torna in cima */}
-      <button type="button" aria-label="Annulla" title="Annulla (Ctrl+Z)" aria-disabled={!indietro} onClick={undo}>
+      <button type="button" aria-label="Annulla" data-aiuto="Annulla l’ultima modifica (Ctrl+Z)" aria-disabled={!indietro} onClick={undo}>
         ↶
       </button>
-      <button type="button" aria-label="Ripeti" title="Ripeti (Ctrl+Maiuscolo+Z)" aria-disabled={!avanti} onClick={redo}>
+      <button type="button" aria-label="Ripeti" data-aiuto="Ripeti la modifica annullata (Ctrl+Maiuscolo+Z)" aria-disabled={!avanti} onClick={redo}>
         ↷
       </button>
     </div>

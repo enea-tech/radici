@@ -21,7 +21,7 @@ export function TonalitaField() {
   return (
     <div className="tonalita">
       <div className="tonalita__scelte">
-        <label className="campo">
+        <label className="campo" data-aiuto="Tonalità: la nota di casa. Cambiarla sposta basso, accordi e melodia di tutti i pattern.">
           <span className="campo__nome">Tonalità</span>
           <select value={key.root} onChange={(e) => edit((p) => setKeyRoot(p, e.target.value as Root))}>
             {ROOTS.map((r) => (
@@ -31,7 +31,7 @@ export function TonalitaField() {
             ))}
           </select>
         </label>
-        <label className="campo">
+        <label className="campo" data-aiuto="Scala: le 7 note che stanno bene. Minore malinconica, maggiore solare, araba mediterranea.">
           <span className="campo__nome">Scala</span>
           <select value={key.scale} onChange={(e) => edit((p) => setScale(p, e.target.value as ScaleId))}>
             {SCALE_IDS.map((s) => (
@@ -46,7 +46,7 @@ export function TonalitaField() {
         <span className="campo__nome" id={giroId}>
           Giro
         </span>
-        <div className="segmenti" role="group" aria-labelledby={giroId}>
+        <div className="segmenti" role="group" aria-labelledby={giroId} data-aiuto="Quante battute dura il giro di basso, accordi e melodia.">
           {BAR_OPTIONS.map((b) => (
             <button key={b} type="button" aria-pressed={bars === b} onClick={() => onBars(b)}>
               {b === 1 ? '1 battuta' : `${b} battute`}

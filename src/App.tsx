@@ -2,12 +2,15 @@ import { useCallback, useState } from 'react'
 import { isAudioSupported } from './audio/engine'
 import { STEP_COUNT, type ChannelId, type RowId } from './core/project'
 import { GROOVES } from './data/grooves'
+import type { Vista } from './data/impara/esempi'
+import { SCHEDA_DELLA_VISTA } from './data/impara/strumenti'
 import { useBeat, type AudioStatus } from './state/useBeat'
 import { Accordi } from './ui/Accordi'
 import { Canzone } from './ui/Canzone'
 import { Credits } from './ui/Credits'
 import { Dub } from './ui/Dub'
 import { FileBar } from './ui/FileBar'
+import { Impara, type ImparaApri } from './ui/Impara'
 import { Mixer } from './ui/Mixer'
 import { AnnullaRipeti, PatternBar } from './ui/PatternBar'
 import { PianoRoll } from './ui/PianoRoll'
@@ -16,7 +19,9 @@ import { Sheet } from './ui/Sheet'
 import { SoundSheet } from './ui/SoundSheet'
 import { StepGrid } from './ui/StepGrid'
 import { StepMenu, type MenuTarget } from './ui/StepMenu'
+import { Suggerimento } from './ui/Suggerimento'
 import { Tamburello } from './ui/Tamburello'
+import { Tour } from './ui/Tour'
 import { GrooveField, TempoFields } from './ui/TransportBar'
 import './ui/app.css'
 
@@ -58,14 +63,41 @@ function NotaGroove({ sceglie, onSceglie }: NotaProps) {
           ? 'Ora un tocco su uno step apre forza e raffica. Tocca di nuovo il tasto qui sotto per tornare ad accendere e spegnere.'
           : 'Tocca uno step per accenderlo o spegnerlo. Per forza e raffica tienilo premuto (col mouse: tasto destro; da tastiera: Maiuscolo + Invio) oppure usa il tasto qui sotto.'}
       </p>
-      <button type="button" className="tasto-testo tasto-scelta" aria-pressed={sceglie} onClick={onSceglie}>
+      <button
+        type="button"
+        className="tasto-testo tasto-scelta"
+        aria-pressed={sceglie}
+        data-aiuto="Acceso, un tocco su uno step apre forza (piano, medio, forte) e raffica (2-4 colpi) invece di accenderlo."
+        onClick={onSceglie}
+      >
         Scegli forza e raffica
       </button>
     </div>
   )
 }
 
-type Vista = 'batteria' | 'basso' | 'accordi' | 'melodia' | 'sampler' | 'mixer' | 'dub'
+const CHIAVE_TOUR = 'radici-tour'
+
+/** Il giro guidato è già stato visto (o rifiutato)? Senza magazzino del browser si considera visto */
+function tourVisto() {
+  try {
+    return localStorage.getItem(CHIAVE_TOUR) === 'visto'
+  } catch {
+    return true
+  }
+}
+
+function segnaTourVisto() {
+  try {
+    localStorage.setItem(CHIAVE_TOUR, 'visto')
+  } catch {
+    // Safari in navigazione privata: l'invito tornerà la prossima volta, niente di grave
+  }
+}
+
+/** Il tasto che sparisce (invito, giro finito) lascia il fuoco sul tamburello: VoiceOver non perde il posto */
+const alPlay = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('.tamburello')?.focus())
+
 const VISTE: { id: Vista; nome: string }[] = [
   { id: 'batteria', nome: 'Batteria' },
   { id: 'basso', nome: 'Basso' },
@@ -87,11 +119,16 @@ export default function App() {
   const [sceglie, setSceglie] = useState(false)
   const [suono, setSuono] = useState<ChannelId | null>(null)
   const [canzone, setCanzone] = useState(false)
+  const [impara, setImpara] = useState<ImparaApri | null>(null)
+  const [tour, setTour] = useState(false)
+  // la prima volta compare l'invito al giro guidato; dopo "Fai il giro" o "No grazie" non torna
+  const [invito, setInvito] = useState(() => !tourVisto())
   const bars = useBeat((s) => s.project.bars)
 
   // pagina e battuta dello step che suona: cambiano solo due volte per battuta
-  const paginaSuono = useBeat((s) => (s.playhead < 0 ? null : s.playhead % STEP_COUNT < 8 ? 0 : 1))
-  const battutaSuono = useBeat((s) => (s.playhead < 0 ? null : Math.floor(s.playhead / STEP_COUNT)))
+  // un esempio di Impara non è il beat: Segui non gli va dietro
+  const paginaSuono = useBeat((s) => (s.playhead < 0 || s.esempio ? null : s.playhead % STEP_COUNT < 8 ? 0 : 1))
+  const battutaSuono = useBeat((s) => (s.playhead < 0 || s.esempio ? null : Math.floor(s.playhead / STEP_COUNT)))
   let paginaVista = segui && paginaSuono !== null ? paginaSuono : pagina
   let battutaVista = Math.min(segui && battutaSuono !== null ? battutaSuono : battuta, bars - 1)
   // col menu aperto la pagina resta ferma: alla chiusura lo step di partenza deve essere ancora visibile
@@ -109,6 +146,17 @@ export default function App() {
     setSuono(id)
   }, [])
 
+  function iniziaTour() {
+    segnaTourVisto()
+    setInvito(false)
+    setVista('batteria') // il giro mostra la griglia e Segui
+    setTour(true)
+  }
+  const fineTour = useCallback(() => {
+    setTour(false)
+    alPlay()
+  }, [])
+
   function scegliPagina(p: 0 | 1) {
     setPagina(p)
     setBattuta(battutaVista)
@@ -124,6 +172,27 @@ export default function App() {
   return (
     <div className="app" data-vista={vista}>
       <FileBar />
+      {invito && (
+        <section className="invito" aria-label="Benvenuto">
+          <p>Prima volta qui? Fai il giro dell’app: un minuto, un tasto alla volta.</p>
+          <div className="invito__azioni">
+            <button type="button" className="tasto-testo tasto-testo--pieno" onClick={iniziaTour}>
+              Fai il giro
+            </button>
+            <button
+              type="button"
+              className="tasto-testo"
+              onClick={() => {
+                segnaTourVisto()
+                setInvito(false)
+                alPlay()
+              }}
+            >
+              No grazie
+            </button>
+          </div>
+        </section>
+      )}
       <header className="trasporto">
         <Tamburello />
         <div className="trasporto__testa">
@@ -136,14 +205,25 @@ export default function App() {
       <PatternBar segui={segui} onScelta={() => setSegui(false)} onCanzone={() => setCanzone(true)} />
 
       <div className="barra">
-        <div className="segmenti segmenti--vista" role="group" aria-label="Cosa vedere">
+        <div
+          className="segmenti segmenti--vista"
+          role="group"
+          aria-label="Cosa vedere"
+          data-tour="viste"
+          data-aiuto="Le viste: scegli cosa vedere e modificare. Il tasto ? spiega quella aperta."
+        >
           {VISTE.map((v) => (
             <button key={v.id} type="button" data-vista={v.id} aria-pressed={vista === v.id} onClick={() => setVista(v.id)}>
               {v.nome}
             </button>
           ))}
         </div>
-        <div className="segmenti segmenti--pagine" role="group" aria-label="Pagina degli step">
+        <div
+          className="segmenti segmenti--pagine"
+          role="group"
+          aria-label="Pagina degli step"
+          data-aiuto="Sul telefono in verticale si vedono 8 step alla volta: 1-8 o 9-16."
+        >
           <button type="button" aria-pressed={paginaVista === 0} aria-label="Step 1-8" onClick={() => scegliPagina(0)}>
             1-8
           </button>
@@ -155,17 +235,29 @@ export default function App() {
             className="segui"
             aria-pressed={segui}
             aria-label="Segui: la pagina va dietro allo step che suona"
+            data-tour="segui"
+            data-aiuto="Segui: la pagina degli step (e il pattern, nella canzone) va dietro a quello che suona."
             onClick={() => setSegui((s) => !s)}
           >
             Segui
           </button>
         </div>
         <AnnullaRipeti />
+        <button
+          type="button"
+          className="tasto tasto-impara"
+          data-tour="impara"
+          aria-label={`Impara: spiega la vista ${VISTE.find((v) => v.id === vista)?.nome}`}
+          data-aiuto="Impara: spiega la vista aperta, con esempi da sentire. Dentro trovi anche lezioni, generi, idee e la guida."
+          onClick={() => setImpara({ sezione: 'strumenti', id: SCHEDA_DELLA_VISTA[vista] })}
+        >
+          ?
+        </button>
       </div>
 
       <main className="pannelli">
         <section className="pannello-griglia" aria-label="Batteria">
-          <StepGrid page={paginaVista} onMenu={apriMenu} onTap={sceglie ? apriMenu : undefined} onSound={apriSuono} />
+          <StepGrid tour="griglia" page={paginaVista} onMenu={apriMenu} onTap={sceglie ? apriMenu : undefined} onSound={apriSuono} />
           <NotaGroove sceglie={sceglie} onSceglie={() => setSceglie((v) => !v)} />
         </section>
         <PianoRoll
@@ -194,7 +286,7 @@ export default function App() {
           onTap={sceglie ? apriMenu : undefined}
           onSound={apriSuono}
         />
-        <Mixer onSound={apriSuono} />
+        <Mixer onSound={apriSuono} onImpara={() => setImpara({ sezione: 'strumenti', id: 'mixer' })} />
         <Dub attivo={vista === 'dub'} />
       </main>
 
@@ -205,8 +297,25 @@ export default function App() {
       </footer>
 
       <StepMenu target={menu} onClose={chiudiMenu} onSound={apriSuono} />
-      <SoundSheet id={suono} onClose={() => setSuono(null)} />
-      <Canzone open={canzone} onClose={() => setCanzone(false)} />
+      <SoundSheet
+        id={suono}
+        onClose={() => setSuono(null)}
+        onImpara={(scheda) => {
+          setSuono(null)
+          setImpara({ sezione: 'strumenti', id: scheda })
+        }}
+      />
+      <Canzone
+        open={canzone}
+        onClose={() => setCanzone(false)}
+        onImpara={() => {
+          setCanzone(false)
+          setImpara({ sezione: 'guida', id: 'canzone' })
+        }}
+      />
+      <Impara apri={impara} onClose={() => setImpara(null)} onVista={setVista} onTour={iniziaTour} />
+      {tour && <Tour onFine={fineTour} />}
+      <Suggerimento />
       <Sheet open={crediti} title="Crediti" onClose={() => setCrediti(false)}>
         <Credits />
         <div className="foglio__azioni">

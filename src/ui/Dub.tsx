@@ -58,7 +58,7 @@ function FiltroAMano() {
       <div className="dub__testa">
         <h3>Filtro a mano</h3> <span>{testoFiltro(x)}</span>
       </div>
-      <div onDoubleClick={() => setHandFilter(0)}>
+      <div onDoubleClick={() => setHandFilter(0)} data-aiuto="Filtro a mano: a sinistra il suono va sott’acqua, a destra diventa sottile. Doppio clic = al centro.">
         <Slider label="Filtro a mano" value={x} min={-100} max={100} valueText={testoFiltro(x)} onChange={setHandFilter} />
       </div>
       <div className="dub__estremi" aria-hidden="true">
@@ -77,14 +77,14 @@ function Pad() {
   const aiuto = useId()
   return (
     <div className="dub__gruppo">
-      <div className="dub__pad">
+      <div className="dub__pad" data-aiuto="Tieni premuto Lancio d’eco o Sirena: suonano finché tieni premuto. Colpo di molla scuote la molla.">
         <TastoTenuto nome="Lancio d'eco" aiuto={aiuto} giu={() => throwEcho(true)} su={() => throwEcho(false)} />
         <TastoTenuto nome="Sirena" aiuto={aiuto} giu={() => siren(tipo)} su={() => siren(null)} />
         <button type="button" className="pad" aria-describedby={aiuto} onClick={() => void springHit()} onContextMenu={(e) => e.preventDefault()}>
           Colpo di molla
         </button>
       </div>
-      <div className="segmenti" role="group" aria-label="Tipo di sirena">
+      <div className="segmenti" role="group" aria-label="Tipo di sirena" data-aiuto="Classica va su e giù a tempo, Sale sale, Laser scende veloce.">
         {SIREN_TYPES.map((t) => (
           <button key={t} type="button" aria-pressed={tipo === t} onClick={() => setTipo(t)}>
             {SIRENE[t]}
@@ -203,6 +203,7 @@ function Eco() {
       <div className="manopole">
         <Manopola
           label="Ripetizioni"
+          aiuto="Quante volte torna l’eco."
           value={mix.echoRepeats}
           min={0}
           max={100}
@@ -214,7 +215,7 @@ function Eco() {
           onSelect={() => undefined}
         />
       </div>
-      <div className="dub__scelte" role="group" aria-label="Tempo dell'eco">
+      <div className="dub__scelte" role="group" aria-label="Tempo dell'eco" data-aiuto="Distanza tra una ripetizione dell’eco e l’altra, a tempo col beat.">
         {ECHO_TIMES.map((t) => (
           <button
             key={t}
@@ -231,7 +232,7 @@ function Eco() {
         Ripetizioni: quante volte torna l'eco. Il tempo è la distanza tra una ripetizione e l'altra (1/8 puntato è il classico del
         dub): cambiarlo mentre l'eco suona la fa "scivolare", come un nastro rallentato.
       </p>
-      <div className="segmenti" role="group" aria-label="Riverbero">
+      <div className="segmenti" role="group" aria-label="Riverbero" data-aiuto="Sala è morbida, Molla è metallica: quella del dub.">
         <button type="button" aria-pressed={mix.reverb === 'sala'} onClick={() => edit((p) => setMix(p, 'reverb', 'sala'))}>
           Sala
         </button>
@@ -256,6 +257,7 @@ function Master({ attivo }: { attivo: boolean }) {
       <div className="manopole">
         <Manopola
           label="Volume generale"
+          aiuto="Il volume di tutto il beat, prima del limiter."
           value={volume}
           min={0}
           max={100}
@@ -268,6 +270,7 @@ function Master({ attivo }: { attivo: boolean }) {
         />
         <Manopola
           label="Compressione"
+          aiuto="Abbassa i colpi più forti: il beat sembra più pieno."
           value={mix.compress}
           min={0}
           max={100}
@@ -389,6 +392,7 @@ function RegistraMix({ attivo }: { attivo: boolean }) {
         <button
           type="button"
           className="tasto-testo registra"
+          data-aiuto="Registra il mix: tutto quello che suoni (effetti compresi) finisce in un file WAV."
           aria-pressed={stato === 'registra'}
           aria-disabled={stato === 'prepara'}
           onClick={() => {

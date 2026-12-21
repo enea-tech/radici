@@ -59,7 +59,13 @@ export function Tastiera({ track, blocco }: Props) {
         <button type="button" className="tasto-testo" aria-disabled={!entra(salto + 1)} onClick={() => entra(salto + 1) && setSalto(salto + 1)}>
           Ottava +
         </button>
-        <button type="button" className="tasto-testo registra" aria-pressed={recording} onClick={toggleRecording}>
+        <button
+          type="button"
+          className="tasto-testo registra"
+          aria-pressed={recording}
+          data-aiuto="Registra: fa partire il beat e scrive nel piano roll quello che suoni, a ogni giro."
+          onClick={toggleRecording}
+        >
           <span className="registra__pallino" aria-hidden="true" />
           Registra
         </button>

@@ -20,6 +20,7 @@ import {
   type SoundSettings,
 } from '../core/project'
 import { attackSeconds, cutoffHz, lengthSeconds, releaseSeconds } from '../core/soundMath'
+import { schedaDelCanale } from '../data/impara/strumenti'
 import { findKit } from '../data/kits'
 import { channelName, findInstrument, instrumentsFor, SOUND_FAMILIES, soundsIn } from '../data/sounds'
 import { useBeat } from '../state/useBeat'
@@ -152,9 +153,18 @@ const AVANZATE: KnobDef[] = [
   },
 ]
 
-export function SoundSheet({ id, onClose }: { id: ChannelId | null; onClose: () => void }) {
+interface Props {
+  id: ChannelId | null
+  onClose: () => void
+  /** il "?": apre Impara sulla scheda dello strumento di questa traccia */
+  onImpara: (scheda: string) => void
+}
+
+export function SoundSheet({ id, onClose, onImpara }: Props) {
+  const aiuto = id ? `Impara: a cosa serve ${channelName(id)}` : undefined
+  const impara = () => id && onImpara(schedaDelCanale(id, getChannel(useBeat.getState().project, id).sound))
   return (
-    <Sheet open={id !== null} title={id ? `Suono di ${channelName(id)}` : ''} onClose={onClose}>
+    <Sheet open={id !== null} title={id ? `Suono di ${channelName(id)}` : ''} onClose={onClose} onAiuto={impara} aiuto={aiuto}>
       {id && <Scheda id={id} onClose={onClose} />}
     </Sheet>
   )
@@ -196,6 +206,7 @@ function Scheda({ id, onClose }: { id: ChannelId; onClose: () => void }) {
           selected={scelta === d.key}
           onChange={(v) => cambia(d.key, v)}
           onSelect={() => setScelta(d.key)}
+          aiuto={d.aiuto(set)}
         />
       ))}
     </div>

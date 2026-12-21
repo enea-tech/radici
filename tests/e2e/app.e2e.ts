@@ -32,6 +32,8 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'showSaveFilePicker', { value: undefined })
     Object.defineProperty(Navigator.prototype, 'canShare', { value: undefined })
+    // l'invito al giro guidato coprirebbe la pagina: lo prova solo il suo test
+    localStorage.setItem('radici-tour', 'visto')
   })
 })
 
@@ -265,6 +267,20 @@ test('ogni comando visibile è grande almeno 44 px', async ({ page }) => {
   await page.getByRole('button', { name: 'Canzone', exact: true }).click()
   await page.getByRole('dialog', { name: 'Canzone' }).getByRole('button', { name: 'Blocco 1: pattern A' }).click()
   await controlla('finestra Canzone su iPhone')
+  // Fase 6: la finestra Impara (scheda, lezione, idee) e il giro guidato
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^Impara: spiega la vista/ }).click()
+  const impara = page.getByRole('dialog', { name: 'Impara' })
+  await controlla('scheda di Impara su iPhone')
+  await impara.getByRole('button', { name: 'Lezioni', exact: true }).click()
+  await impara.getByRole('button', { name: /^Velocità: i BPM/ }).click()
+  await controlla('lezione su iPhone')
+  await impara.getByRole('button', { name: 'Idee', exact: true }).click()
+  await controlla('idee su iPhone')
+  await impara.getByRole('button', { name: 'Guida', exact: true }).click()
+  await impara.getByRole('button', { name: /^Fai il giro guidato/ }).click()
+  await controlla('giro guidato su iPhone')
 })
 
 test('la pagina Crediti nomina la fonte dei campioni', async ({ page }) => {
@@ -1013,4 +1029,164 @@ test('Registra col microfono mette la registrazione nel sampler', async ({ page 
   await expect(sampler(page).getByRole('status')).toHaveText(/^“Microfono \d\d:\d\d” tagliato in 8 pezzi\.$/, { timeout: 10_000 })
   await expect(sampler(page).getByRole('group', { name: 'Pad del sampler' }).getByRole('button')).toHaveCount(8)
   expect(errori).toEqual([])
+})
+
+// ---------- Fase 6: Impara, Guida, giro guidato e fumetti ----------
+
+const imparaDellaVista = (page: Page) => page.getByRole('button', { name: /^Impara: spiega la vista/ })
+const finestraImpara = (page: Page) => page.getByRole('dialog', { name: 'Impara' })
+/** accesi e spenti delle prime tre righe della batteria, per vedere se il beat è cambiato */
+const fotoBatteria = (page: Page) =>
+  page.locator('.griglia .step').evaluateAll((els) => els.slice(0, 48).map((e) => e.getAttribute('aria-pressed')).join(''))
+
+test('il "?" apre la scheda della vista aperta; Senti fa sentire un esempio senza cambiare il beat', async ({ page }) => {
+  const errori = raccogliErrori(page)
+  await apri(page)
+  const prima = await fotoBatteria(page)
+  const stato = await page.locator('.file-barra__stato').textContent()
+
+  await vista(page, 'Basso')
+  await imparaDellaVista(page).click()
+  const impara = finestraImpara(page)
+  await expect(impara.getByRole('heading', { name: 'Basso', level: 3 })).toBeFocused()
+  const senti = impara.getByRole('button', { name: /^▶?\s*Basso reggae/ })
+  if (await haAudioWeb(page)) {
+    await senti.click()
+    await expect(senti).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.tamburello__pelle')).toHaveText('Stop')
+  }
+  // un'altra sezione ferma l'esempio
+  await impara.getByRole('button', { name: 'Generi', exact: true }).click()
+  await expect(page.locator('.tamburello__pelle')).toHaveText('Play')
+  await impara.getByRole('button', { name: /^Reggaeton/ }).click()
+  await expect(impara.getByRole('heading', { name: /Reggaeton/, level: 3 })).toBeVisible()
+  await impara.getByRole('button', { name: 'Chiudi', exact: true }).click()
+  await expect(impara).toBeHidden()
+
+  // il beat è com'era: nessuna modifica
+  await vista(page, 'Batteria')
+  expect(await fotoBatteria(page)).toBe(prima)
+  await expect(page.locator('.file-barra__stato')).toHaveText(stato!)
+
+  // anche Mixer, scheda Suono e Canzone hanno il loro "?"
+  await vediMixer(page)
+  await page.getByRole('button', { name: 'Impara: a cosa serve il mixer' }).click()
+  await expect(impara.getByRole('heading', { name: /Mixer/, level: 3 })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^Suono di Melodia:/ }).click()
+  await page.getByRole('button', { name: 'Impara: a cosa serve Melodia' }).click()
+  await expect(impara.getByRole('heading', { name: /Melodia/, level: 3 })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Canzone', exact: true }).click()
+  await page.getByRole('button', { name: 'Impara: come funzionano pattern e canzone' }).click()
+  await expect(impara.getByRole('heading', { name: 'Canzone e pattern', level: 3 })).toBeVisible()
+  expect(errori).toEqual([])
+})
+
+test('lezione BPM: schermate, la domanda "quale senti?" e Provalo nel mio beat, che si annulla', async ({ page }) => {
+  await apri(page)
+  await expect(velocita(page)).toHaveText('90 BPM')
+  await imparaDellaVista(page).click()
+  const impara = finestraImpara(page)
+  await impara.getByRole('button', { name: 'Lezioni', exact: true }).click()
+  await impara.getByRole('button', { name: /^Velocità: i BPM/ }).click()
+  await expect(impara.getByText('Schermata 1 di 6')).toBeVisible()
+  for (let i = 0; i < 4; i++) await impara.getByRole('button', { name: 'Avanti →' }).click()
+
+  // la domanda: l'app sceglie a caso, la risposta dice se era giusta e mostra quella vera
+  await impara.getByRole('button', { name: /Fammi sentire/ }).click()
+  await impara.getByRole('group', { name: 'La tua risposta' }).getByRole('button', { name: 'Lento' }).click()
+  await expect(impara.locator('.impara__esito')).toHaveText(/^(Giusto! Era: Lento\.|No, era: Veloce\.)/)
+  await expect(impara.locator('[data-giusta]')).toHaveCount(1)
+
+  await impara.getByRole('button', { name: 'Avanti →' }).click()
+  await impara.getByRole('button', { name: '140 BPM (trap)' }).click()
+  await expect(impara.getByText(/Fatto: "140 BPM \(trap\)"/)).toBeVisible()
+  await impara.getByRole('button', { name: 'Fine' }).click()
+  await page.keyboard.press('Escape')
+  await expect(velocita(page)).toHaveText('140 BPM')
+  await page.getByRole('button', { name: 'Annulla', exact: true }).click()
+  await expect(velocita(page)).toHaveText('90 BPM')
+})
+
+test('Idee: un’idea Dancehall cambia batteria e accordi, Un’altra idea ne fa un’altra, Annulla torna indietro', async ({ page }) => {
+  await apri(page)
+  const prima = await fotoBatteria(page)
+  await imparaDellaVista(page).click()
+  const impara = finestraImpara(page)
+  await impara.getByRole('button', { name: 'Idee', exact: true }).click()
+  await impara.getByRole('button', { name: 'Dancehall', exact: true }).click()
+  await impara.getByRole('button', { name: 'Dammi un’idea' }).click()
+  await expect(impara.getByRole('status').filter({ hasText: 'Idea Dancehall nel pattern A' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  const idea1 = await fotoBatteria(page)
+  expect(idea1).not.toBe(prima)
+  await vista(page, 'Accordi')
+  await expect(casella(page, 1, 'prima')).not.toHaveAccessibleName(/vuota/)
+
+  await imparaDellaVista(page).click()
+  await impara.getByRole('button', { name: 'Idee', exact: true }).click()
+  // le parti si scelgono: senza nessuna parte non si inventa niente
+  for (const parte of ['Batteria', 'Basso', 'Accordi']) await impara.getByRole('button', { name: parte, exact: true }).click()
+  await expect(impara.getByText('Scegli almeno una parte.')).toBeVisible()
+  await impara.getByRole('button', { name: 'Batteria', exact: true }).click()
+  await impara.getByRole('button', { name: 'Dammi un’idea' }).click()
+  await impara.getByRole('button', { name: 'Annulla', exact: true }).click()
+  await expect(impara.getByText('Tornato come prima.')).toBeVisible()
+  await expect(impara.getByRole('button', { name: 'Annulla', exact: true })).toBeHidden()
+  await page.keyboard.press('Escape')
+  await vista(page, 'Batteria')
+  expect(await fotoBatteria(page)).toBe(idea1)
+  await page.getByRole('button', { name: 'Annulla', exact: true }).click()
+  expect(await fotoBatteria(page)).toBe(prima)
+})
+
+test('Guida: i capitoli portano alla vista giusta', async ({ page }) => {
+  await apri(page)
+  await imparaDellaVista(page).click()
+  const impara = finestraImpara(page)
+  await impara.getByRole('button', { name: 'Guida', exact: true }).click()
+  await impara.getByRole('button', { name: 'Sampler', exact: true }).click()
+  await impara.getByRole('button', { name: 'Portami lì' }).click()
+  await expect(impara).toBeHidden()
+  await expect(page.getByRole('heading', { name: 'Sampler', level: 2 })).toBeVisible()
+})
+
+test('giro guidato: l’invito c’è solo la prima volta e ogni tappa illumina un tasto visibile', async ({ page }) => {
+  // la prima apertura come un telefono nuovo; dopo il giro l'invito non torna
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('nuovo')) return
+    sessionStorage.setItem('nuovo', 'sì')
+    localStorage.removeItem('radici-tour')
+  })
+  await apri(page)
+  const invito = page.getByRole('region', { name: 'Benvenuto' })
+  await invito.getByRole('button', { name: 'Fai il giro' }).click()
+  await expect(invito).toBeHidden()
+  const giro = page.getByRole('dialog', { name: /./ }).filter({ has: page.locator('.tour__conta') })
+  const totale = Number((await giro.locator('.tour__conta').textContent())!.match(/di (\d+)/)![1])
+  expect(totale).toBe((page.viewportSize()?.width ?? 0) >= 700 ? 11 : 12)
+  // il fuoco parte da Avanti e col Tab non scappa sulla pagina dietro
+  await expect(giro.getByRole('button', { name: 'Avanti →' })).toBeFocused()
+  for (let t = 0; t < 4; t++) await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => !!document.activeElement?.closest('.tour, [data-tour-acceso]'))).toBe(true)
+  for (let i = 1; i <= totale; i++) {
+    await expect(giro.locator('.tour__conta')).toHaveText(`Giro guidato, tappa ${i} di ${totale}`)
+    await expect(page.locator('[data-tour-acceso]')).toBeInViewport()
+    await giro.getByRole('button', { name: i === totale ? 'Fine' : 'Avanti →' }).click()
+  }
+  await expect(giro).toBeHidden()
+  await expect(page.locator('[data-tour-acceso]')).toHaveCount(0)
+  await expect(page.locator('.tamburello')).toBeFocused()
+  await apri(page)
+  await expect(invito).toBeHidden()
+})
+
+test('sul computer il mouse fermo su un comando fa comparire a cosa serve', async ({ page }, info) => {
+  test.skip(info.project.name !== 'computer', 'Il fumetto è per il mouse: sul telefono ci sono i tasti "?"')
+  await apri(page)
+  await page.getByRole('button', { name: 'Salva', exact: true }).hover()
+  await expect(page.getByRole('tooltip')).toHaveText(/Salva il beat nell’app/)
+  await page.mouse.move(5, 700)
+  await expect(page.getByRole('tooltip')).toBeHidden()
 })

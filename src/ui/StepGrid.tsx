@@ -21,6 +21,10 @@ interface Props {
   onTap?: OpenMenu
   /** apre la scheda Suono (dal nome della traccia, sugli schermi larghi) */
   onSound: (id: ChannelId) => void
+  /** la tappa del giro guidato che illumina questa griglia */
+  tour?: string
+  /** il fumetto del mouse */
+  aiuto?: string
 }
 
 interface RowProps {
@@ -29,9 +33,12 @@ interface RowProps {
   onTap?: OpenMenu
 }
 
-export function StepGrid({ rows = TRACK_IDS, label = 'Griglia degli step', page, onMenu, onTap, onSound }: Props) {
+const AIUTO_GRIGLIA =
+  'Ogni casella è uno step, un sedicesimo di battuta. Tocca per accendere o spegnere; tasto destro (o pressione lunga) per forza e raffica.'
+
+export function StepGrid({ rows = TRACK_IDS, label = 'Griglia degli step', page, onMenu, onTap, onSound, tour, aiuto = AIUTO_GRIGLIA }: Props) {
   return (
-    <div className="griglia" data-pagina={page} role="group" aria-label={label}>
+    <div className="griglia" data-pagina={page} role="group" aria-label={label} data-tour={tour} data-aiuto={aiuto}>
       {rows.map((id) => (
         <TrackRow key={id} id={id} onMenu={onMenu} onTap={onTap} onSound={onSound} />
       ))}
@@ -56,7 +63,7 @@ const TrackRow = memo(function TrackRow({ id, onMenu, onTap, onSound }: RowProps
     <div className="riga" data-stato={stato}>
       {/* sul telefono il nome è una scritta sopra la riga; sul computer è un tasto che apre la scheda Suono */}
       <span className="riga__nome">{nome}</span>
-      <button type="button" className="riga__nome riga__nome--tasto" title={`Apri la scheda Suono di ${rowName(id)}`} onClick={() => onSound(rowChannel(id))}>
+      <button type="button" className="riga__nome riga__nome--tasto" data-aiuto={`Apri la scheda Suono di ${rowName(id)}: suono, manopole, EQ ed effetti.`} onClick={() => onSound(rowChannel(id))}>
         {nome}
       </button>
       <div className="riga__step">

@@ -19,6 +19,8 @@ export function Tamburello() {
       type="button"
       className="tamburello"
       aria-busy={audio === 'carica'}
+      data-tour="play"
+      data-aiuto="Play e Stop: fa partire e ferma il beat."
       onClick={() => (suona ? stop() : void play())}
     >
       <span className="tamburello__corpo">

@@ -16,12 +16,17 @@ import { Slider } from './Slider'
 
 export type OpenSound = (id: ChannelId) => void
 
-export function Mixer({ onSound }: { onSound: OpenSound }) {
+export function Mixer({ onSound, onImpara }: { onSound: OpenSound; onImpara: () => void }) {
   return (
     <section className="mixer" aria-labelledby="mixer-titolo">
-      <h2 id="mixer-titolo" className="pannello__titolo">
-        Mixer
-      </h2>
+      <div className="pannello__testa">
+        <h2 id="mixer-titolo" className="pannello__titolo">
+          Mixer
+        </h2>
+        <button type="button" className="tasto tasto-impara" aria-label="Impara: a cosa serve il mixer" data-aiuto="Impara: volume, pan, EQ e compressore spiegati semplici." onClick={onImpara}>
+          ?
+        </button>
+      </div>
       <KitField />
       <p className="aiuto">
         Tocca il nome di una traccia per cambiarne il suono con le manopole. M spegne la traccia, S fa sentire solo lei.
@@ -69,7 +74,13 @@ function MixerRow({ id, onSound }: { id: ChannelId; onSound: OpenSound }) {
 
   return (
     <div className="mixer__riga">
-      <button type="button" className="mixer__suono" aria-label={`Suono di ${nome}: ${suono}`} onClick={() => onSound(id)}>
+      <button
+        type="button"
+        className="mixer__suono"
+        aria-label={`Suono di ${nome}: ${suono}`}
+        data-aiuto={`Scheda Suono di ${nome}: suono, manopole, EQ ed effetti.`}
+        onClick={() => onSound(id)}
+      >
         <span className="mixer__traccia">{nome}</span>
         <span className="mixer__campione">{suono}</span>
       </button>
@@ -87,6 +98,7 @@ function MixerRow({ id, onSound }: { id: ChannelId; onSound: OpenSound }) {
         className="tasto tasto--muto"
         aria-pressed={track.mute}
         aria-label={`Muto: ${nome}`}
+        data-aiuto="M = muto: spegne questa traccia."
         onClick={() => edit((p) => toggleMute(p, id))}
       >
         M
@@ -96,6 +108,7 @@ function MixerRow({ id, onSound }: { id: ChannelId; onSound: OpenSound }) {
         className="tasto tasto--solo"
         aria-pressed={track.solo}
         aria-label={`Solo: ${nome}`}
+        data-aiuto="S = solo: fa sentire solo questa traccia (e le altre in solo)."
         onClick={() => edit((p) => toggleSolo(p, id))}
       >
         S

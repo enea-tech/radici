@@ -36,14 +36,17 @@ let songPattern: Project['pattern'] | null = null
 let playing: Project | null = null
 let starting = false // vale anche prima che lo stato diventi 'carica': due tocchi veloci su Play avviano una volta sola
 let exporting = false // durante l'export Tone usa il contesto offline: niente Play né Prova
+/** l'esempio della modalità Impara: suona al posto del beat, che resta com'è */
+let example: Project | null = null
 
-/** Il beat come lo suona la band: nella canzone è il pattern che sta suonando, se no quello aperto */
-const heard = (project: Project) => (songPattern ? patternView(project, songPattern) : project)
+/** Il beat come lo suona la band: un esempio, il pattern che suona nella canzone o quello aperto */
+const heard = (project: Project) => example ?? (songPattern ? patternView(project, songPattern) : project)
 
 function applyProject(project: Project) {
   if (!transport || !band) return
-  transport.bpm.value = project.bpm
-  transport.swing = project.swing / 100
+  const tempo = example ?? project
+  transport.bpm.value = tempo.bpm
+  transport.swing = tempo.swing / 100
   playing = heard(project)
   band.update(playing, 0.03)
 }
@@ -52,8 +55,8 @@ function applyProject(project: Project) {
 function onStep(time: number) {
   const step = nextStep++
   const { project, playMode } = useBeat.getState()
-  const songStep = playMode === 'canzone' ? step - songStart : -1
-  let view = project
+  const songStep = !example && playMode === 'canzone' ? step - songStart : -1
+  let view = example ?? project
   let n = step
   let block = -1
   if (songStep >= 0) {
@@ -69,7 +72,7 @@ function onStep(time: number) {
     playing = view
     playStep(band, view, n, time)
   }
-  const at = songStep >= 0 ? n : loopStep(project, step)
+  const at = songStep >= 0 ? n : loopStep(view, step)
   // la luce si accende quando il suono esce davvero, non quando viene programmato;
   // dopo Stop una luce già in coda non deve riaccendersi
   Tone.getDraw().schedule(() => {
@@ -142,7 +145,9 @@ export function stop() {
 }
 
 function stopBeat() {
-  if (useBeat.getState().audio !== 'suona') return
+  // da fermo basta riportare la band sul beat (un esempio fermato prima di partire)
+  if (useBeat.getState().audio !== 'suona') return clearExample()
+  example = null
   releaseHeld() // un tasto tenuto mentre si registra si scrive fin qui
   Tone.getTransport().stop()
   Tone.getDraw().cancel()
@@ -150,7 +155,44 @@ function stopBeat() {
   // da fermo la band torna sul pattern aperto: è quello che si sente con i pad, la tastiera e Prova
   songPattern = null
   applyProject(useBeat.getState().project)
-  useBeat.setState({ audio: 'spento', playhead: -1, recording: false, songBlock: -1 })
+  useBeat.setState({ audio: 'spento', playhead: -1, recording: false, songBlock: -1, esempio: null })
+}
+
+/** Niente più esempio: suoni, manopole e velocità tornano quelli del beat */
+function clearExample() {
+  if (!example) return
+  example = null
+  useBeat.setState({ esempio: null })
+  applyProject(useBeat.getState().project)
+}
+
+/**
+ * Modalità Impara: suona un esempio al posto del beat, che non cambia (niente modifiche da salvare, niente Annulla).
+ * Il beat che suonava si ferma; un altro esempio prende il posto di quello che suona, senza ripartire
+ */
+export async function playExample(id: string, project: Project) {
+  const { audio, esempio } = useBeat.getState()
+  // mentre si registra il mix o si esporta, l'audio è occupato
+  if (exporting || starting || recorder) return
+  if (audio === 'suona' && !esempio) stopBeat()
+  example = project
+  useBeat.setState({ esempio: id })
+  // i campioni dell'esempio (chitarra, tromba…) prima di partire; senza rete suonano i synth
+  await preloadSounds(project).catch(() => undefined)
+  if (useBeat.getState().esempio !== id) return // fermato o cambiato nel frattempo
+  applyProject(useBeat.getState().project)
+  if (useBeat.getState().audio === 'suona') return
+  await play()
+  const { audio: ora, esempio: suona } = useBeat.getState()
+  // fermato mentre l'audio si accendeva: non deve partire il beat al suo posto
+  if (ora === 'suona' && suona !== id) stopBeat()
+  // l'audio non è partito: il tasto torna "Senti"
+  else if (ora !== 'suona') clearExample()
+}
+
+/** Ferma l'esempio: la band torna sul beat, fermo */
+export function stopExample() {
+  if (useBeat.getState().esempio) stopBeat()
 }
 
 /** Il tasto Registra: acceso fa partire il beat se è fermo; spento lascia suonare il beat */

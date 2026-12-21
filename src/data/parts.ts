@@ -16,7 +16,12 @@ export const CHORD_RHYTHMS: ChordRhythm[] = [
   { id: 'dembow', name: 'Dembow', description: 'Colpi corti col passo del reggaeton: 3 + 3 + 2.', pattern: 'x..x..x.x..x..x.' },
 ]
 
-export const findRhythm = (id: string) => CHORD_RHYTHMS.find((r) => r.id === id) ?? CHORD_RHYTHMS[0]
+// Solo per gli esempi della modalità Impara: non compare tra i ritmi della vista Accordi e non si salva nei file
+export const LESSON_RHYTHMS: ChordRhythm[] = [
+  { id: 'battere', name: 'Sul battere', description: 'Un colpo su ogni battito: il contrario del levare.', pattern: 'x-..x-..x-..x-..' },
+]
+
+export const findRhythm = (id: string) => [...CHORD_RHYTHMS, ...LESSON_RHYTHMS].find((r) => r.id === id) ?? CHORD_RHYTHMS[0]
 
 // I gradi contano le note della scala da 1 (la nota di casa) a 7: '1 1 4 4' in La minore = Lam Lam Rem Rem
 export const PROGRESSIONS: Progression[] = [

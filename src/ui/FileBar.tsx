@@ -112,6 +112,7 @@ export function FileBar() {
         type="button"
         className="file-barra__nome"
         aria-label={`${name}, ${statoBeat}. Apri I miei beat`}
+        data-aiuto="I miei beat: apri, rinomina, duplica, scarica o elimina i beat salvati."
         onClick={() => setFoglio('beat')}
       >
         <span className="file-barra__titolo">{name}</span>
@@ -119,10 +120,23 @@ export function FileBar() {
           {statoBeat}
         </span>
       </button>
-      <button type="button" className="tasto-testo tasto-testo--pieno" onClick={() => void salva()}>
+      <button
+        type="button"
+        className="tasto-testo tasto-testo--pieno"
+        data-tour="salva"
+        data-aiuto="Salva il beat nell’app (Ctrl+S). La prima volta chiede il nome."
+        onClick={() => void salva()}
+      >
         Salva
       </button>
-      <button ref={fileTasto} type="button" className="tasto-testo" onClick={() => setFoglio('file')}>
+      <button
+        ref={fileTasto}
+        type="button"
+        className="tasto-testo"
+        data-tour="file"
+        data-aiuto="File: beat nuovo, salva con nome, scarica o apri il file del beat, esporta l’audio in WAV."
+        onClick={() => setFoglio('file')}
+      >
         File
       </button>
       <input
