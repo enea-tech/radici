@@ -71,8 +71,9 @@ async function utenteGitHub(env: Env, origine: string, code: string, verifier: s
       code_verifier: verifier,
     }),
   })
-  const t = (await r.json().catch(() => ({}))) as { access_token?: string }
-  if (!t.access_token) throw new ErroreHttp('GitHub non ha confermato l’accesso: riprova dall’inizio.', 502)
+  const t = (await r.json().catch(() => ({}))) as { access_token?: string; error?: string }
+  // il codice d'errore di GitHub (es. incorrect_client_credentials) dice cosa non va
+  if (!t.access_token) throw new ErroreHttp(`GitHub non ha confermato l’accesso (${t.error ?? r.status}): riprova dall’inizio.`, 502)
   const u = await fetch('https://api.github.com/user', {
     headers: { Authorization: `Bearer ${t.access_token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'radici-centralino' },
   })
