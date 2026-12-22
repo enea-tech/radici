@@ -4,6 +4,13 @@ import * as Tone from 'tone'
 
 type Context = Tone.BaseContext
 
+// Filtri dentro gli anelli: senza gobba (Butterworth), così non alzano mai il suono e ogni giro esce più piano.
+// Il browser legge il Q di passa-basso e passa-alto in dB: col Q 1 di Tone.Filter la gobba (+2 dB) faceva
+// crescere molla ed eco all'infinito, come un microfono davanti alla cassa. Tone.Filter non accetta Q sotto 0.
+const NO_GOBBA = 20 * Math.log10(Math.SQRT1_2)
+const loopFilter = (context: Context, type: 'lowpass' | 'highpass', frequency: number) =>
+  new Tone.BiquadFilter({ context, type, frequency, Q: NO_GOBBA })
+
 /** Un pezzo di circuito con un ingresso e un'uscita */
 export interface Effect {
   input: Tone.Gain
@@ -20,8 +27,8 @@ export function createEcho(context: Context): Effect & { delay: Tone.Delay; feed
   const sum = new Tone.Gain({ context })
   // 1,1 s basta per un quarto a 60 BPM, il tempo più lungo che l'app permette
   const delay = new Tone.Delay({ context, delayTime: 0.5, maxDelay: 1.1 })
-  const highpass = new Tone.Filter({ context, type: 'highpass', frequency: 150 })
-  const lowpass = new Tone.Filter({ context, type: 'lowpass', frequency: 3000 })
+  const highpass = loopFilter(context, 'highpass', 150)
+  const lowpass = loopFilter(context, 'lowpass', 3000)
   const feedback = new Tone.Gain({ context, gain: 0.35 })
   input.connect(sum)
   sum.chain(delay, highpass, lowpass, feedback, sum)
@@ -52,7 +59,7 @@ export function createSpring(context: Context): Effect {
     const allpass = [700, 1100, 1600, 2200, 2900, 3600].map(
       (hz) => new Tone.Filter({ context, type: 'allpass', frequency: hz * shift, Q: 0.6 }),
     )
-    const damp = new Tone.Filter({ context, type: 'lowpass', frequency: 3500 })
+    const damp = loopFilter(context, 'lowpass', 3500)
     const feedback = new Tone.Gain({ context, gain: 0.85 }) // circa 1,5 s di coda
     const panner = new Tone.Panner({ context, pan })
     band[1].connect(sum)

@@ -787,6 +787,35 @@ test('Dub dal vivo: pad, VU e Registra il mix danno un WAV che suona', async ({ 
   expect(errori).toEqual([])
 })
 
+test('molla ed eco si spengono da sole: niente fischio che cresce', async ({ page }) => {
+  const errori = raccogliErrori(page)
+  await apri(page)
+  test.skip(!(await haAudioWeb(page)), "Questo browser di prova non ha l'audio web (WebKit su Windows)")
+  await vista(page, 'Dub')
+  const livello = async () => {
+    const db = await dub(page).locator('.vu__barra').first().getAttribute('data-db')
+    return db === '-inf' ? -Infinity : Number(db)
+  }
+  // a beat fermo la molla scossa deve tacere in pochi secondi (con la gobba dei filtri cresceva fino al massimo)
+  await dub(page).getByRole('button', { name: 'Colpo di molla' }).click()
+  await expect.poll(livello, { timeout: 8000 }).toBeGreaterThan(-60)
+  await expect.poll(livello, { timeout: 6000 }).toBeLessThan(-60)
+  // eco al massimo e corto: ogni ripetizione deve uscire più piano della precedente
+  await dub(page).getByRole('slider', { name: 'Ripetizioni' }).focus()
+  await page.keyboard.press('End')
+  await dub(page).getByRole('button', { name: 'Terzina' }).click()
+  await dub(page).getByRole('button', { name: 'Sirena' }).hover()
+  await page.mouse.down()
+  await page.waitForTimeout(300)
+  await page.mouse.up()
+  await page.waitForTimeout(2000)
+  const dopoDue = await livello()
+  expect(dopoDue).toBeGreaterThan(-60)
+  await page.waitForTimeout(6000)
+  expect(await livello()).toBeLessThan(dopoDue - 6)
+  expect(errori).toEqual([])
+})
+
 test('il WAV con EQ, molla e compressione suona e non gracchia', async ({ page }) => {
   const errori = raccogliErrori(page)
   await apri(page)
