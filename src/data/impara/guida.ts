@@ -94,6 +94,7 @@ export const CAPITOLI: Capitolo[] = [
       'Claude non può sentire il beat, ma sa leggerlo nota per nota. Nel menu File tocca "Manda a Claude…", scrivi nelle Note per Claude cosa vuoi (per esempio "ritornello più carico nel pattern B"), poi "Copia il testo" e incollalo nella chat di Claude.',
       'Claude risponde con il beat modificato. Copia la sua risposta, torna in Radici e tocca File, "Importa da Claude…", Incolla e Controlla: vedi cosa cambia, e con "Senti prima" lo ascolti senza toccare il tuo beat.',
       '"Usa questa versione" la mette al posto della tua, ma la tua non si perde: resta in "Versioni del beat…", come le foto di un quadro mentre lo dipingi. Anche ↶ la toglie subito.',
+      'Senza copia e incolla: nel menu File tocca "Radici online…" e collega l’app una volta (entri con GitHub). Da lì i beat salvati vanno anche online, e su claude.ai aggiungi Radici come connettore. In chat chiedi per esempio "fammi il pattern B più carico in Sole di Lecce": Claude prepara una proposta, e in Radici compare la striscia "Claude ha preparato una versione…". Tocca Controlla, senti prima e decidi tu.',
     ],
   },
 ]

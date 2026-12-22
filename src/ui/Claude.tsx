@@ -1,18 +1,17 @@
 // Lavorare con Claude: il beat diventa un testo da incollare in chat, e la risposta di Claude torna beat.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { playExample, stopExample } from '../audio/beatPlayer'
 import { parseClaudeText, projectToClaudeText, type ClaudeImport } from '../core/claudeText'
 import { describeChanges } from '../core/differenze'
 import { NAME_MAX, NOTE_MAX, setNote, type Project } from '../core/project'
 import { ProjectFileError } from '../core/projectFile'
-import { CATALOG, channelName, soundLabel } from '../data/sounds'
+import { CATALOG, NOMI } from '../data/sounds'
 import { useBeat } from '../state/useBeat'
 import { readProjectFile } from '../storage/files'
 
 type Avvisa = (testo: string, errore?: boolean) => void
 
 const NON_SALVATO = 'Il telefono non mi lascia salvare nell’app: la versione di Claude non è stata usata.'
-const nomi = { canale: channelName, suono: soundLabel }
 // un testo di Claude pesa pochi KB: un file enorme non è una sua risposta
 const MAX_TESTO = 2_000_000
 
@@ -32,6 +31,36 @@ export function SentiVersione({ id, project, nome, etichetta }: { id: string; pr
       </span>
       {nome}
     </button>
+  )
+}
+
+/** Cosa cambia e righe saltate: lo stesso elenco per Importa da Claude e per le proposte da Radici online */
+export function CosaCambia({ titolo, righe, avvisi, titoloRef }: { titolo: string; righe: string[]; avvisi: string[]; titoloRef?: Ref<HTMLHeadingElement> }) {
+  return (
+    <>
+      <h3 ref={titoloRef} tabIndex={-1} className="claude__titolo">
+        {titolo}
+      </h3>
+      {righe.length ? (
+        <ul className="claude__righe">
+          {righe.map((r, i) => (
+            <li key={i}>{r}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="aiuto">Nessuna differenza: è uguale al tuo beat.</p>
+      )}
+      {avvisi.length > 0 && (
+        <>
+          <h3 className="claude__titolo">Righe che ho saltato</h3>
+          <ul className="claude__righe claude__righe--avvisi">
+            {avvisi.map((a, i) => (
+              <li key={i}>{a}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
   )
 }
 
@@ -139,7 +168,7 @@ export function ImportaDaClaude({ chiudi, avvisa }: { chiudi: () => void; avvisa
     try {
       const base = useBeat.getState().project
       const arrivo = dalFile ? { project: { ...dalFile, name: base.name, note: base.note }, avvisi: [] } : parseClaudeText(t, base, CATALOG)
-      setControllo({ arrivo, righe: describeChanges(base, arrivo.project, nomi) })
+      setControllo({ arrivo, righe: describeChanges(base, arrivo.project, NOMI) })
     } catch (error) {
       setErrore(error instanceof ProjectFileError ? error.message : 'Non riesco a leggere questo testo.')
     }
@@ -241,28 +270,7 @@ export function ImportaDaClaude({ chiudi, avvisa }: { chiudi: () => void; avvisa
 
       {controllo && (
         <section className="claude__esito" aria-label="Cosa cambia">
-          <h3 ref={titolo} tabIndex={-1} className="claude__titolo">
-            Cosa cambia rispetto al tuo beat
-          </h3>
-          {controllo.righe.length ? (
-            <ul className="claude__righe">
-              {controllo.righe.map((r, i) => (
-                <li key={i}>{r}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="aiuto">Nessuna differenza: è uguale al tuo beat.</p>
-          )}
-          {controllo.arrivo.avvisi.length > 0 && (
-            <>
-              <h3 className="claude__titolo">Righe che ho saltato</h3>
-              <ul className="claude__righe claude__righe--avvisi">
-                {controllo.arrivo.avvisi.map((a, i) => (
-                  <li key={i}>{a}</li>
-                ))}
-              </ul>
-            </>
-          )}
+          <CosaCambia titolo="Cosa cambia rispetto al tuo beat" righe={controllo.righe} avvisi={controllo.arrivo.avvisi} titoloRef={titolo} />
           {!savedId && (
             <label className="modulo__campo">
               <span className="campo__nome">Nome del beat (serve a tenere le versioni)</span>

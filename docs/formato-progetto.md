@@ -92,3 +92,34 @@ suono sampler: normale
 - Il giro si applica prima del resto, copiando le battute come fa l'app.
 - La tonalità cambia senza spostare le note.
 - Un testo che comincia con `{` si legge come il file `.json`, e sostituisce tutto il beat (tranne nome e note).
+
+## Il connettore per Claude (Fase 8)
+
+Il centralino è un Cloudflare Worker (cartella `server/`). Claude ci entra come **connettore personalizzato** all'indirizzo `https://radici.eneapalumbo2.workers.dev/mcp`, con il login OAuth: consenso, poi GitHub. È ammesso solo l'account GitHub con il numero scritto in `UTENTE_GITHUB_ID`, e l'accesso torna solo a claude.ai o claude.com.
+
+Gli strumenti MCP:
+
+| Strumento | Ingresso | Cosa fa |
+| --- | --- | --- |
+| `elenca_beat` | niente | I beat online: nome, id, data, se c'è una proposta in attesa. |
+| `leggi_beat` | `beat` (nome, anche solo una parte, o id) | Il beat nel testo a griglie qui sopra, con la legenda. Se c'è una proposta in attesa, dice cosa cambia. |
+| `modifica_beat` | `beat`, `testo`, `spiegazione` | Legge `testo` con le regole dell'import sopra la proposta in attesa (o sopra il beat) e salva il risultato come **proposta**. Il beat non cambia. Risponde con cosa cambia e le righe saltate. |
+
+Le richieste della specifica (`cambia_bpm`, `aggiungi_note`, `modifica_pattern`) sono righe di `modifica_beat`: `bpm: 95`, `note basso: …`, `== Pattern B ==`.
+
+La proposta compare nell'app come striscia sotto la barra in alto ("Claude ha preparato una versione di …"). L'utente la sente e sceglie: **Usa questa versione** (come Importa: versione "Prima di Claude", poi "Da Claude"), **Non la voglio**, o **Apri come beat nuovo** se il beat non è su quel telefono.
+
+L'API dell'app (`/api/…`, token `Bearer` ottenuto con il codice di collegamento):
+
+| Richiesta | Cosa fa |
+| --- | --- |
+| `POST /api/collega` | Codice (10 minuti, una volta sola), segreto e indirizzo della pagina di accesso. |
+| `POST /api/collega/attesa` | `{codice, segreto}` → `{pronto: false}` o `{pronto: true, token, utente}`. |
+| `GET /api/beat` | `[{id, aggiornato}]` |
+| `PUT /api/beat/:id` | `{progetto, aggiornato}`: il progetto passa da `parseProject`; massimo 1 MB; uno più vecchio non copre uno più nuovo. |
+| `DELETE /api/beat/:id` | Toglie il beat e la sua proposta. |
+| `GET /api/proposte` | `[{beatId, nome, progetto, spiegazione, baseAggiornato, creata}]` |
+| `DELETE /api/proposte/:id` | Toglie la proposta (dopo Usa o Non la voglio). |
+| `DELETE /api/sessione` | Scollega questo telefono. |
+
+Il suono del sampler non va online: Claude vede solo i colpi dei pad.

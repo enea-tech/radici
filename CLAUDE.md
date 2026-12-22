@@ -31,7 +31,8 @@ Web app installabile (PWA) per creare beat nello stile dell'utente: reggae e dan
 - **Hosting**: GitHub Pages, repository pubblico `enea-tech/radici`, con `base: '/radici/'` in `vite.config.ts`. Pubblicazione automatica con `.github/workflows/deploy.yml` (test, poi build, poi pubblicazione): basta un `git push`.
 - **GitHub**: sul PC ci sono due account salvati (`enea-tech` ed `eneapalumbo3-dot`). Il remote è `https://enea-tech@github.com/enea-tech/radici.git`, così git usa sempre `enea-tech`. I commit di questo progetto escono a nome `enea-tech` con l'email anonima `129226350+enea-tech@users.noreply.github.com` (config locale del repository): non usare l'email personale.
 - **Test**: Vitest per la logica (`src/**/*.test.ts`). Playwright per il browser (`tests/e2e/*.e2e.ts`), sempre su una build nuova.
-- Salvataggio: IndexedDB nel browser (beat salvati e lavoro in corso) e file `.json` da scaricare e riaprire. Nessun account, nessun server.
+- Salvataggio: IndexedDB nel browser (beat salvati e lavoro in corso) e file `.json` da scaricare e riaprire. Nessun account per usare l'app.
+- **Centralino** (Fase 8, cartella `server/`): Cloudflare Worker gratuito con `@cloudflare/workers-oauth-provider` (login di Claude), `agents` + `@modelcontextprotocol/server` (MCP), `zod`, database **D1** e KV `OAUTH_KV`. Si pubblica **dal PC** con `npx wrangler deploy` (cartella `server`), non con GitHub Actions: nessuna chiave Cloudflare su GitHub. Il segreto di GitHub sta solo in Cloudflare (`wrangler secret put`). Indirizzo: **https://radici.eneapalumbo2.workers.dev** (account Cloudflare dell'utente; app OAuth "Radici" su GitHub `enea-tech` con ritorno `/callback`). Gli id di D1 e KV sono scritti in `wrangler.jsonc`.
 
 ### Struttura
 ```
@@ -41,12 +42,13 @@ src/core/    logica pura: project.ts (schema v7, tracce, sampler, manopole con E
              playback.ts (whoPlays, mute/solo, raffiche, stepStart, nota e accordo di ogni step), record.ts (registrazione agganciata ai sedicesimi, messaggi MIDI),
              soundMath.ts (manopole → secondi, hertz, mandate; eco, compressore, filtro a mano, salvavita, VU), wav.ts,
              idee.ts (generatore di idee a regole: dadi con seme, scheletro + ornamenti, catene di accordi, basso, melodia),
-             claudeText.ts (il beat come testo a griglie per Claude e ritorno), differenze.ts (cosa cambia tra due versioni, in italiano)
+             claudeText.ts (il beat come testo a griglie per Claude e ritorno), differenze.ts (cosa cambia tra due versioni, in italiano). Il centralino usa gli stessi file
 src/audio/   engine.ts (avvio audio, iPhone), sampleBank.ts (campioni della batteria e degli strumenti, decodificati una volta), strip.ts (catena per traccia con EQ,
              riverbero ed eco condivisi, master, comandi dub, VU), dub.ts (anello d'eco, molla, sirena, colpo di molla), drumKit.ts (voci della batteria), instruments.ts (basso, accordi e melodia: synth o Sampler, voce del beat e voce dal vivo),
              band.ts (tutto insieme, playStep), beatPlayer.ts (scheduler, play/stop, Prova, tastiera e registrazione, gesti dub, Registra il mix, blocco durante l'export),
              midi.ts (tastiera MIDI), exportWav.ts (Tone.Offline, anche la canzone intera), sampler.ts (suoni del sampler e colpi dei pad),
              sampleInput.ts (apri un file audio o registra col microfono)
+src/online/  online.ts: Radici online (indirizzo del centralino, token in localStorage, manda e togli i beat, sincronizza, proposte, store useOnline)
 src/storage/ db.ts (IndexedDB: beat salvati, lavoro in corso, suoni del sampler e versioni), files.ts (scarica, condividi, apri file; il .json porta dentro i suoni del sampler)
 src/state/   useBeat.ts: store Zustand (progetto, groove, beat salvato, modifiche non salvate, audio, playhead, storia, canzone) e salvataggio automatico.
              Ogni modifica passa da edit(fn, gruppo?) con una funzione di src/core
@@ -56,12 +58,15 @@ src/ui/      componenti e stile (tokens.css = colori, app.css = layout, tamburel
              Dub (vista Dub: filtro a mano, pad, eco, riverbero, master, VU, Registra il mix), PatternBar (A-D, Canzone, Annulla/Ripeti),
              Canzone (finestra dell'arrangiamento), Sampler (vista Sampler: suono, forma d'onda, tagli, pad, griglia),
              Impara (finestra con Strumenti, Generi, Lezioni, Idee, Guida), Idee (generatore), Tour (giro guidato), Suggerimento (fumetto del mouse),
-             Claude (finestre Manda a Claude e Importa da Claude), Versioni (versioni del beat)
+             Claude (finestre Manda a Claude e Importa da Claude, CosaCambia), Versioni (versioni del beat), Online (Radici online, striscia e finestra della proposta)
 src/data/    sounds.ts (23 suoni di batteria, 10 strumenti, nomi delle tracce), kits.ts (7 kit per genere), grooves.ts (groove pronti come testo '3...2...'),
              parts.ts (ritmi degli accordi, giri pronti in gradi '1 1 4 4', linee di basso come testo 'R--.R.5.'), stili.ts (8 stili del generatore),
              impara/ (esempi.ts: ricette degli esempi da sentire; strumenti.ts, generi.ts, lezioni.ts, guida.ts: testi di Impara e tappe del giro guidato)
 public/      icon.svg, campioni 808 in public/samples/tr808/, basso elettrico, chitarra, tromba, sax e trombone in public/samples/strumenti/ (ognuno con CREDITI.txt)
-docs/        prompt originale, piano, formato-progetto.md (campi del .json e testo per Claude)
+docs/        prompt originale, piano, formato-progetto.md (campi del .json, testo per Claude, strumenti MCP e API del centralino)
+server/      il centralino su Cloudflare: src/index.ts (OAuthProvider, /mcp, /api, pagine), accesso.ts (consenso, GitHub, pagina di collegamento),
+             collega.ts (codice di collegamento e token dell'app), api.ts (API dell'app, CORS), magazzino.ts (D1), strumenti.ts (i 3 strumenti MCP e il server),
+             centralino.test.ts, migrations/ (tabelle D1), wrangler.jsonc
 ```
 
 ### Come funziona il suono
@@ -99,11 +104,18 @@ docs/        prompt originale, piano, formato-progetto.md (campi del .json e tes
 - **Claude** (Fase 7): `projectToClaudeText` scrive il beat come testo (righe `chiave: valore`, `== Pattern X ==`, griglie `X x o .`), con una legenda di righe `#` per Claude. `parseClaudeText` legge solo i blocchi di codice se ci sono (altrimenti tutto), normalizza gli accenti (NFC), salta le righe che non capisce e le elenca; una riga assente lascia quella parte com'è; alla fine passa tutto da `parseProject`. Nome e nota restano quelli dell'utente.
 - **Versioni** (Fase 7): magazzino `versioni` (IndexedDB versione 3, indice per beat). `addVersion` lavora in **una transazione** (non aggiunge una copia uguale all'ultima, tiene le 50 più recenti). Salva e Salva con nome la aggiungono; se non si scrive, il beat resta salvato. `importVersion` scrive "Prima di Claude" **prima** di cambiare il beat (se fallisce, Claude non entra), poi `edit()` (Annulla) e Salva "Da Claude". "Senti" usa `playExample` come gli esempi di Impara.
 
+- **Radici online** (Fase 8): il centralino riceve i beat **salvati** (`mandaBeat` dopo Salva, Salva con nome, Rinomina, Duplica; `togliBeat` dopo Elimina, con una lista `radici-online-togli` da riprovare). Niente blocca il salvataggio nell'app: `sincronizza()` all'avvio e a ogni `visibilitychange` manda i beat più nuovi, ritenta le eliminazioni e legge le proposte. Sul server un salvataggio più vecchio non copre uno più nuovo.
+- **Collegare l'app**: sull'iPhone l'app sulla Home e Safari hanno memorie separate, quindi niente login diretto: l'app chiede un **codice** (`POST /api/collega`, 10 minuti, una volta sola) e tiene un segreto; la pagina `/collega` mostra il codice da confrontare e manda a GitHub; l'app chiede ogni 2 s (`/api/collega/attesa`, timer dell'interfaccia) e riceve il token. Il token e il segreto si salvano sul server **solo come SHA-256**. Pagina e ritorno da GitHub sono legati al browser con cookie `__Host-` (SameSite=Lax).
+- **Login di Claude**: consenso (`beginConsent`/`approveConsent`), poi GitHub (`beginUpstream`/`finishUpstream`, PKCE); un solo indirizzo di ritorno `/callback`, lo `state` che comincia con `app.` è il collegamento dell'app. Si confronta il **numero** dell'account GitHub (`UTENTE_GITHUB_ID`), non il nome. Il token di GitHub non si tiene. L'accesso torna **solo a claude.ai o claude.com** (`soloClaude`): chiunque può registrare un'app di nome "Claude".
+- **Proposte**: `modifica_beat` legge il testo con `parseClaudeText` sopra la proposta in attesa (le chiamate si sommano) e la salva in `proposte`; il beat online non cambia. Nell'app la proposta passa da `parseProject`, la striscia sta sotto la barra in alto, e "Usa questa versione" fa come Importa (`importVersion`), poi `DELETE` della proposta.
+
 ## Comandi
 - `npm run dev`: app in sviluppo su http://localhost:5173/radici/
 - `npm test`: test della logica (Vitest)
 - `npm run e2e`: build, poi test nel browser su 3 profili: `computer`, `iphone-safari` (WebKit), `iphone-chrome` (schermo iPhone con motore Chrome)
 - `npm run build`: build di produzione in `dist/`
+- `npm run lint`: oxlint e controllo dei tipi del centralino (`tsc -p server`)
+- Centralino (dalla cartella `server`): `npx wrangler dev --var MCP_RESOURCE:http://localhost:8787/mcp` in locale (D1 e KV simulati; prima `npx wrangler d1 migrations apply radici-db --local`; il login con GitHub in locale non va, il segreto sta solo su Cloudflare), `npx wrangler deploy` per pubblicare, `npx wrangler d1 migrations apply radici-db --remote` per le tabelle online
 
 ## Design ("notte di festa nel Salento")
 - Colori (`src/ui/tokens.css`): mare di notte `#0e1b2c` (sfondo), fondale `#16283d`, pietra leccese `#ead9b5` (testo), luminaria `#ffb627` (acceso), peperoncino `#e8442e` (**mute**), ulivo `#79b45c` (**solo**). Rosso, oro e verde reggae solo con una funzione precisa.
@@ -148,6 +160,8 @@ docs/        prompt originale, piano, formato-progetto.md (campi del .json e tes
 - **Giro guidato**: invito la prima volta (`localStorage` `radici-tour` = `visto`), 12 tappe sui tasti con `data-tour` (11 da 700 px in su: niente Segui). Il riquadro va dalla parte opposta al tasto.
 - **Fumetti** (solo mouse o Tab): attributo `data-aiuto` sul comando o sul gruppo; compaiono dopo 0,5 s.
 - **Fase 7**: Claude risponde con il **testo a griglie** (l'app accetta anche il JSON); una **versione a ogni Salva e a ogni import**; Claude può cambiare anche **manopole e mix**. Nel menu File: **Manda a Claude…** (Note per Claude salvate nel beat, anteprima, Copia il testo, Condividi…, Scarica anche il file .json), **Importa da Claude…** (Incolla, Apri un file .json o .txt, Controlla → cosa cambia e righe saltate, Senti prima, Usa questa versione; se il beat non ha nome lo chiede lì), **Versioni del beat…** (Senti, Torna a questa con conferma se ci sono modifiche non salvate). Guida: capitolo "Lavorare con Claude". Eliminare un beat elimina le sue versioni.
+
+- **Fase 8**: Cloudflare (gratis), accesso con GitHub, ammesso solo `enea-tech`. **Tutti i beat salvati** vanno online da soli dopo il collegamento (il suono del sampler no). Le modifiche di Claude arrivano come **proposta da controllare**, mai sul beat direttamente. Uno strumento `modifica_beat` con il testo a griglie al posto di `cambia_bpm`/`aggiungi_note`/`modifica_pattern`. Nel menu File: **Radici online…** (Collega, indirizzo per Claude con Copia e i passi per claude.ai, Scollega).
 
 ## Limiti e note utili
 - **iPhone e modalità silenziosa**: `navigator.audioSession.type = 'playback'` (Safari, iOS 17+), in `src/audio/iosSession.ts`. Nessun test automatico può simularlo: lo prova l'utente sul telefono.
@@ -195,10 +209,15 @@ docs/        prompt originale, piano, formato-progetto.md (campi del .json e tes
 - Il giro guidato tiene il fuoco (`aria-modal`, il Tab torna su Avanti), ma col dito i tasti dietro restano toccabili. Con VoiceOver su un iPhone vero non è provato.
 - Gli esempi si fermano chiudendo Impara: se Impara si chiude mentre l'audio si sta ancora accendendo, il beat non parte al loro posto (`playExample` lo ferma).
 - Nei test Playwright `beforeEach` segna il giro come visto; solo il test del giro lo toglie.
-- **Claude non sente il beat**: lavora sulle note scritte; quello che propone va giudicato a orecchio ("Senti prima"). Copia e incolla sono a mano: un collegamento diretto servirebbe un server (la Fase 8, solo se richiesta).
+- **Claude non sente il beat**: lavora sulle note scritte; quello che propone va giudicato a orecchio ("Senti prima"). Con "Manda a Claude" copia e incolla sono a mano; dalla Fase 8 c'è anche il connettore (Radici online).
 - Su iPhone il tasto **Incolla** può mostrare il fumetto di sistema "Incolla" da toccare, o non funzionare: si tiene premuto nel riquadro. "Senti" fa sentire il pattern aperto della versione, non tutta la canzone.
 - Il suono del sampler (audio) non va a Claude: lui vede solo i colpi dei pad e le manopole. Le **versioni** stanno nell'app come i beat (senza app installata iOS può cancellarle dopo 7 giorni) e non finiscono nel file `.json`. Un `.json` aperto in Importa sostituisce tutto il beat; i suoni del sampler che porta restano nel magazzino anche se non lo usi.
 - Gli appunti di Windows scrivono gli a capo come `\r\n`: il test di Copia li riporta a `\n`.
+- **Radici online**: con Claude **Free** c'è un solo connettore personalizzato. Claude non sente: le proposte si ascoltano con "Senti prima". Telefono e computer **non si sincronizzano**: ognuno manda i suoi beat, e un beat dell'altro arriva solo come proposta ("Apri come beat nuovo"). Rinomina non cambia la data del beat: se in quel momento manca la rete, il nome nuovo arriva online al prossimo Salva.
+- Limiti gratuiti di Cloudflare (Workers 100.000 richieste al giorno, D1 5 GB, KV 1.000 scritture al giorno): oltre si ferma fino al giorno dopo, nessun addebito. `POST /api/collega` è aperto a tutti: al massimo 20 codici in corso insieme.
+- Il codice di collegamento protegge solo se l'utente lo confronta: chi gli manda un link `/collega` con un altro codice potrebbe farsi collegare (la pagina lo avvisa). Le pagine di consenso e collegamento non sono provate con VoiceOver.
+- Il connettore accetta solo Claude da claude.ai/claude.com (anche l'app di Claude per iPhone): programmi con un indirizzo di ritorno locale (Claude Code, l'ispettore MCP) sono rifiutati. Il token dell'app non scade: Scollega lo toglie.
+- Nei test Playwright il centralino è finto (`page.route('**/api/**')`, service worker bloccato); quello vero si prova a mano dopo il deploy.
 - In questa installazione un hook ("Fact-Forcing Gate") chiede, prima di creare o modificare un file, chi lo usa e l'istruzione dell'utente: va soddisfatto, non aggirato.
 
 ## Stato delle fasi
@@ -211,4 +230,4 @@ docs/        prompt originale, piano, formato-progetto.md (campi del .json e tes
 - [x] **Fase 5**: pattern A-D con note e suoni propri, canzone a blocchi (finestra Canzone, Segui, export di tutta la canzone), sampler (file o microfono, 8/16 pezzi, pad, griglia), Annulla/Ripeti *(da provare dall'utente su iPhone: strofa e ritornello, canzone A A B B A, voce dal microfono nel sampler, export su WhatsApp)*
 - [x] **Fase 6**: modalità Impara (schede di strumenti e generi con esempi, 6 lezioni con la domanda, generatore di idee), Guida a capitoli, giro guidato, fumetti col mouse *(da provare dall'utente su iPhone: giro guidato, "?" nel Basso, lezione In levare, idea Reggaeton e Annulla, Guida con Portami lì)*
 - [x] **Fase 7**: collegamento con Claude (Manda a Claude col testo a griglie e la nota, Importa da Claude con le differenze e Senti prima, versioni del beat a ogni Salva e import, capitolo della Guida, `docs/formato-progetto.md`) *(da provare dall'utente su iPhone: nota, Copia, incolla in Claude, Importa, Senti prima, Usa, Versioni)*
-- [ ] Fase 8 (solo se richiesta): connettore MCP
+- [x] **Fase 8**: Radici online (centralino su Cloudflare con login GitHub, i beat salvati vanno online), connettore MCP per Claude (`elenca_beat`, `leggi_beat`, `modifica_beat`), proposte da controllare nell'app *(da provare dall'utente su iPhone: Collega, connettore su claude.ai, "elenca i miei beat", una modifica, la striscia, Senti prima, Usa questa versione)*

@@ -7,11 +7,13 @@ import { sixteenthSeconds } from '../core/soundMath'
 import { useBeat } from '../state/useBeat'
 import { listBeats, type SavedBeat } from '../storage/db'
 import { projectBlob, readProjectFile, safeFileName, saveFile } from '../storage/files'
+import { useOnline } from '../online/online'
 import { ImportaDaClaude, MandaAClaude } from './Claude'
+import { PropostaDiClaude, RadiciOnline, StrisciaProposta } from './Online'
 import { Sheet } from './Sheet'
 import { Versioni } from './Versioni'
 
-type Foglio = null | 'beat' | 'salva' | 'copia' | 'file' | 'esporta' | 'manda' | 'importa' | 'versioni'
+type Foglio = null | 'beat' | 'salva' | 'copia' | 'file' | 'esporta' | 'manda' | 'importa' | 'versioni' | 'online' | 'proposta'
 type Avvisa = (testo: string, errore?: boolean) => void
 
 const ERRORE_MAGAZZINO = 'Il telefono non mi lascia salvare nell’app. Usa File, poi “Scarica il file del progetto”.'
@@ -35,6 +37,7 @@ export function FileBar() {
   const name = useBeat((s) => s.project.name)
   const dirty = useBeat((s) => s.dirty)
   const savedId = useBeat((s) => s.savedId)
+  const proposta = useOnline((s) => s.proposte[0])
   const [foglio, setFoglio] = useState<Foglio>(null)
   const [avviso, setAvviso] = useState<{ testo: string; errore: boolean } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -46,10 +49,22 @@ export function FileBar() {
 
   // una finestra aperta da un'altra (File → Esporta) non ha più il tasto da cui è partita: il fuoco torna su File
   useEffect(() => {
-    const perso = !document.activeElement || document.activeElement === document.body
+    // Safari, se il tasto di partenza non c'è più (la striscia della proposta), lascia il fuoco sulla finestra chiusa
+    const a = document.activeElement
+    const perso = !a || a === document.body || !a.isConnected || !!a.closest('dialog:not([open])')
     if (foglio === null && prima.current !== null && perso) fileTasto.current?.focus()
     prima.current = foglio
   }, [foglio])
+
+  // una proposta nuova di Claude si annuncia (VoiceOver legge il messaggio; la striscia resta)
+  useEffect(
+    () =>
+      useOnline.subscribe((s, prima) => {
+        const nome = s.proposte[0]?.nome
+        if (nome && nome !== prima.proposte[0]?.nome) avvisa(`Claude ha preparato una versione di “${nome}”`)
+      }),
+    [avvisa],
+  )
 
   // il messaggio sparisce da solo: è solo interfaccia, niente audio
   useEffect(() => {
@@ -108,142 +123,159 @@ export function FileBar() {
   }
 
   return (
-    <div className="file-barra">
-      <h1 className="file-barra__marchio">Radici</h1>
-      <button
-        type="button"
-        className="file-barra__nome"
-        aria-label={`${name}, ${statoBeat}. Apri I miei beat`}
-        data-aiuto="I miei beat: apri, rinomina, duplica, scarica o elimina i beat salvati."
-        onClick={() => setFoglio('beat')}
-      >
-        <span className="file-barra__titolo">{name}</span>
-        <span className="file-barra__stato" data-modificato={dirty || undefined}>
-          {statoBeat}
-        </span>
-      </button>
-      <button
-        type="button"
-        className="tasto-testo tasto-testo--pieno"
-        data-tour="salva"
-        data-aiuto="Salva il beat nell’app (Ctrl+S). La prima volta chiede il nome."
-        onClick={() => void salva()}
-      >
-        Salva
-      </button>
-      <button
-        ref={fileTasto}
-        type="button"
-        className="tasto-testo"
-        data-tour="file"
-        data-aiuto="File: beat nuovo, salva con nome, file del beat, audio WAV, Manda a Claude, Importa da Claude e Versioni."
-        onClick={() => setFoglio('file')}
-      >
-        File
-      </button>
-      <input
-        ref={fileInput}
-        type="file"
-        accept=".json,application/json"
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          e.target.value = '' // così lo stesso file si può riaprire
-          if (file) void apriFile(file)
-        }}
-      />
-      <p className="avviso" role="status" data-errore={avviso?.errore || undefined}>
-        {avviso?.testo}
-      </p>
-
-      <Sheet open={foglio === 'beat'} title="I miei beat" onClose={chiudi}>
-        <MieiBeat chiudi={chiudi} avvisa={avvisa} nuovo={nuovo} scegliFile={scegliFile} />
-      </Sheet>
-      <Sheet open={foglio === 'salva' || foglio === 'copia'} title={foglio === 'copia' ? 'Salva una copia' : 'Salva il beat'} onClose={chiudi}>
-        <SalvaConNome copia={foglio === 'copia'} chiudi={chiudi} avvisa={avvisa} />
-      </Sheet>
-      <Sheet open={foglio === 'file'} title="File" onClose={chiudi}>
-        <div className="menu">
-          <button type="button" className="tasto-testo" onClick={nuovo}>
-            Nuovo beat
-          </button>
-          <button type="button" className="tasto-testo" onClick={() => setFoglio(savedId ? 'copia' : 'salva')}>
-            Salva con nome…
-          </button>
-          <button
-            type="button"
-            className="tasto-testo"
-            onClick={() => {
-              chiudi()
-              void scaricaProgetto(avvisa)
-            }}
-          >
-            Scarica il file del progetto
-          </button>
-          <button type="button" className="tasto-testo" onClick={scegliFile}>
-            Apri un file…
-          </button>
-          <button type="button" className="tasto-testo" onClick={() => setFoglio('esporta')}>
-            Esporta audio (WAV)…
-          </button>
-          <button type="button" className="tasto-testo" onClick={() => setFoglio('beat')}>
-            I miei beat…
-          </button>
-          <button
-            type="button"
-            className="tasto-testo"
-            data-aiuto="Copia il beat come testo, con la tua richiesta, da incollare nella chat di Claude."
-            onClick={() => setFoglio('manda')}
-          >
-            Manda a Claude…
-          </button>
-          <button
-            type="button"
-            className="tasto-testo"
-            data-aiuto="Incolla la risposta di Claude: vedi cosa cambia, la senti e la tieni come nuova versione."
-            onClick={() => setFoglio('importa')}
-          >
-            Importa da Claude…
-          </button>
-          <button
-            type="button"
-            className="tasto-testo"
-            data-aiuto="Le versioni salvate di questo beat: ascoltale e torna a quella che vuoi."
-            onClick={() => setFoglio('versioni')}
-          >
-            Versioni del beat…
-          </button>
-        </div>
-        <p className="aiuto">
-          Il file del progetto si riapre in Radici su un altro telefono o computer. L’audio WAV si ascolta ovunque e si
-          manda su WhatsApp. Claude non sente l’audio, ma legge il beat come testo: per questo c’è “Manda a Claude”.
-        </p>
-        <div className="foglio__azioni">
-          <span />
-          <button type="button" className="tasto-testo tasto-testo--pieno" onClick={chiudi}>
-            Chiudi
-          </button>
-        </div>
-      </Sheet>
-      <Sheet open={foglio === 'esporta'} title="Esporta audio" onClose={chiudi}>
-        <Esporta chiudi={chiudi} avvisa={avvisa} />
-      </Sheet>
-      <Sheet open={foglio === 'manda'} title="Manda a Claude" onClose={chiudi}>
-        <MandaAClaude
-          chiudi={chiudi}
-          scarica={() => {
-            chiudi() // il messaggio "File pronto" si vede solo fuori dalla finestra
-            void scaricaProgetto(avvisa)
+    <>
+      <div className="file-barra">
+        <h1 className="file-barra__marchio">Radici</h1>
+        <button
+          type="button"
+          className="file-barra__nome"
+          aria-label={`${name}, ${statoBeat}. Apri I miei beat`}
+          data-aiuto="I miei beat: apri, rinomina, duplica, scarica o elimina i beat salvati."
+          onClick={() => setFoglio('beat')}
+        >
+          <span className="file-barra__titolo">{name}</span>
+          <span className="file-barra__stato" data-modificato={dirty || undefined}>
+            {statoBeat}
+          </span>
+        </button>
+        <button
+          type="button"
+          className="tasto-testo tasto-testo--pieno"
+          data-tour="salva"
+          data-aiuto="Salva il beat nell’app (Ctrl+S). La prima volta chiede il nome."
+          onClick={() => void salva()}
+        >
+          Salva
+        </button>
+        <button
+          ref={fileTasto}
+          type="button"
+          className="tasto-testo"
+          data-tour="file"
+          data-aiuto="File: beat nuovo, salva con nome, file del beat, audio WAV, Manda a Claude, Importa da Claude, Versioni e Radici online."
+          onClick={() => setFoglio('file')}
+        >
+          File
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.target.value = '' // così lo stesso file si può riaprire
+            if (file) void apriFile(file)
           }}
         />
-      </Sheet>
-      <Sheet open={foglio === 'importa'} title="Importa da Claude" onClose={chiudi}>
-        <ImportaDaClaude chiudi={chiudi} avvisa={avvisa} />
-      </Sheet>
-      <Sheet open={foglio === 'versioni'} title="Versioni del beat" onClose={chiudi}>
-        <Versioni chiudi={chiudi} avvisa={avvisa} />
-      </Sheet>
-    </div>
+        <p className="avviso" role="status" data-errore={avviso?.errore || undefined}>
+          {avviso?.testo}
+        </p>
+
+        <Sheet open={foglio === 'beat'} title="I miei beat" onClose={chiudi}>
+          <MieiBeat chiudi={chiudi} avvisa={avvisa} nuovo={nuovo} scegliFile={scegliFile} />
+        </Sheet>
+        <Sheet open={foglio === 'salva' || foglio === 'copia'} title={foglio === 'copia' ? 'Salva una copia' : 'Salva il beat'} onClose={chiudi}>
+          <SalvaConNome copia={foglio === 'copia'} chiudi={chiudi} avvisa={avvisa} />
+        </Sheet>
+        <Sheet open={foglio === 'file'} title="File" onClose={chiudi}>
+          <div className="menu">
+            <button type="button" className="tasto-testo" onClick={nuovo}>
+              Nuovo beat
+            </button>
+            <button type="button" className="tasto-testo" onClick={() => setFoglio(savedId ? 'copia' : 'salva')}>
+              Salva con nome…
+            </button>
+            <button
+              type="button"
+              className="tasto-testo"
+              onClick={() => {
+                chiudi()
+                void scaricaProgetto(avvisa)
+              }}
+            >
+              Scarica il file del progetto
+            </button>
+            <button type="button" className="tasto-testo" onClick={scegliFile}>
+              Apri un file…
+            </button>
+            <button type="button" className="tasto-testo" onClick={() => setFoglio('esporta')}>
+              Esporta audio (WAV)…
+            </button>
+            <button type="button" className="tasto-testo" onClick={() => setFoglio('beat')}>
+              I miei beat…
+            </button>
+            <button
+              type="button"
+              className="tasto-testo"
+              data-aiuto="Copia il beat come testo, con la tua richiesta, da incollare nella chat di Claude."
+              onClick={() => setFoglio('manda')}
+            >
+              Manda a Claude…
+            </button>
+            <button
+              type="button"
+              className="tasto-testo"
+              data-aiuto="Incolla la risposta di Claude: vedi cosa cambia, la senti e la tieni come nuova versione."
+              onClick={() => setFoglio('importa')}
+            >
+              Importa da Claude…
+            </button>
+            <button
+              type="button"
+              className="tasto-testo"
+              data-aiuto="Le versioni salvate di questo beat: ascoltale e torna a quella che vuoi."
+              onClick={() => setFoglio('versioni')}
+            >
+              Versioni del beat…
+            </button>
+            <button
+              type="button"
+              className="tasto-testo"
+              data-aiuto="Collega Radici al tuo centralino online: Claude legge i tuoi beat dalla chat e ti prepara proposte."
+              onClick={() => setFoglio('online')}
+            >
+              Radici online…
+            </button>
+          </div>
+          <p className="aiuto">
+            Il file del progetto si riapre in Radici su un altro telefono o computer. L’audio WAV si ascolta ovunque e si
+            manda su WhatsApp. Claude non sente l’audio, ma legge il beat come testo: per questo c’è “Manda a Claude”.
+          </p>
+          <div className="foglio__azioni">
+            <span />
+            <button type="button" className="tasto-testo tasto-testo--pieno" onClick={chiudi}>
+              Chiudi
+            </button>
+          </div>
+        </Sheet>
+        <Sheet open={foglio === 'esporta'} title="Esporta audio" onClose={chiudi}>
+          <Esporta chiudi={chiudi} avvisa={avvisa} />
+        </Sheet>
+        <Sheet open={foglio === 'manda'} title="Manda a Claude" onClose={chiudi}>
+          <MandaAClaude
+            chiudi={chiudi}
+            scarica={() => {
+              chiudi() // il messaggio "File pronto" si vede solo fuori dalla finestra
+              void scaricaProgetto(avvisa)
+            }}
+          />
+        </Sheet>
+        <Sheet open={foglio === 'importa'} title="Importa da Claude" onClose={chiudi}>
+          <ImportaDaClaude chiudi={chiudi} avvisa={avvisa} />
+        </Sheet>
+        <Sheet open={foglio === 'versioni'} title="Versioni del beat" onClose={chiudi}>
+          <Versioni chiudi={chiudi} avvisa={avvisa} />
+        </Sheet>
+        <Sheet open={foglio === 'online'} title="Radici online e Claude" onClose={chiudi}>
+          <RadiciOnline chiudi={chiudi} avvisa={avvisa} />
+        </Sheet>
+        <Sheet open={foglio === 'proposta' && !!proposta} title="Proposta di Claude" onClose={chiudi}>
+          {proposta && <PropostaDiClaude key={proposta.beatId} proposta={proposta} chiudi={chiudi} avvisa={avvisa} puoiLasciare={puoiLasciare} />}
+        </Sheet>
+      </div>
+      <StrisciaProposta apri={() => setFoglio('proposta')} />
+    </>
   )
 }
 

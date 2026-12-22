@@ -136,5 +136,8 @@ export const VELOCITY_NAMES = ['spento', 'piano', 'medio', 'forte'] as const
 /** Il nome di una traccia qualsiasi, batteria o strumento */
 export const channelName = (id: ChannelId) => (id === 'sampler' ? 'Sampler' : isDrum(id) ? TRACK_NAMES[id] : INSTRUMENT_NAMES[id])
 
+/** I nomi che usa "cosa cambia" (describeChanges) */
+export const NOMI = { canale: channelName, suono: soundLabel }
+
 /** Il nome di una riga di step: traccia della batteria o pad del sampler */
 export const rowName = (id: RowId) => (typeof id === 'number' ? `Pad ${id + 1}` : TRACK_NAMES[id])

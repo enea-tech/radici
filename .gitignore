@@ -27,3 +27,7 @@ playwright-report
 *.njsproj
 *.sln
 *.sw?
+
+# Centralino (Cloudflare): dati locali di wrangler e segreti di prova
+.wrangler
+server/.dev.vars

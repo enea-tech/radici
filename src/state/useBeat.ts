@@ -4,6 +4,7 @@ import { emptyHistory, redo, remember, undo, type History } from '../core/histor
 import { applyGroove, createProject, setName, type PatternId, type Project } from '../core/project'
 import { openPattern } from '../core/song'
 import { GROOVES, START_GROOVE_ID } from '../data/grooves'
+import { mandaBeat, togliBeat } from '../online/online'
 import { addVersion, askPersistence, deleteBeat, deleteVersions, getBeat, loadWork, newId, putBeat, saveWork, type SavedBeat } from '../storage/db'
 
 export type AudioStatus = 'spento' | 'carica' | 'suona' | 'errore' | 'nonSupportato'
@@ -115,7 +116,9 @@ export const useBeat = create<BeatState>()((set, get) => ({
   save: async (tipo = 'Salvato') => {
     const { project, savedId } = get()
     if (!savedId) throw new Error('Il beat non ha ancora un nome')
-    await putBeat({ id: savedId, project, updatedAt: Date.now() })
+    const beat = { id: savedId, project, updatedAt: Date.now() }
+    await putBeat(beat)
+    mandaBeat(beat)
     await keepVersion(savedId, project, tipo)
     // se nel frattempo è cambiato qualcosa, quelle modifiche restano da salvare
     set((s) => ({ dirty: s.project !== project }))
@@ -125,7 +128,9 @@ export const useBeat = create<BeatState>()((set, get) => ({
     const before = get().project
     const project = setName(before, name)
     const id = newId()
-    await putBeat({ id, project, updatedAt: Date.now() })
+    const beat = { id, project, updatedAt: Date.now() }
+    await putBeat(beat)
+    mandaBeat(beat)
     await keepVersion(id, project, tipo)
     set((s) =>
       s.project === before
@@ -157,16 +162,21 @@ export const useBeat = create<BeatState>()((set, get) => ({
   renameBeat: async (id, name) => {
     const beat = await getBeat(id)
     if (!beat) return
-    await putBeat({ ...beat, project: setName(beat.project, name) })
+    const rinominato = { ...beat, project: setName(beat.project, name) }
+    await putBeat(rinominato)
+    mandaBeat(rinominato)
     if (get().savedId === id) set((s) => ({ project: setName(s.project, name) }))
   },
   duplicateBeat: async (id) => {
     const beat = await getBeat(id)
     if (!beat) return
-    await putBeat({ id: newId(), project: setName(beat.project, `${beat.project.name} (copia)`), updatedAt: Date.now() })
+    const copia = { id: newId(), project: setName(beat.project, `${beat.project.name} (copia)`), updatedAt: Date.now() }
+    await putBeat(copia)
+    mandaBeat(copia)
   },
   removeBeat: async (id) => {
     await deleteBeat(id)
+    togliBeat(id)
     await deleteVersions(id).catch((error) => console.warn('Versioni non cancellate:', error))
     // il beat aperto resta sullo schermo, ma non è più salvato da nessuna parte
     if (get().savedId === id) set({ savedId: null, dirty: true })

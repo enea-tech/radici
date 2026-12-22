@@ -1,0 +1,24 @@
+// Configurazione del centralino su Cloudflare Workers (piano gratuito). Si pubblica dal PC: npx wrangler deploy
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "radici",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // nodejs_compat: AsyncLocalStorage per il login dentro gli strumenti di Claude;
+  // global_fetch_strictly_public: il login di Claude può leggere la scheda dell'app (CIMD) solo da indirizzi pubblici
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "vars": {
+    // il Client ID dell'app OAuth su GitHub (non è segreto); il segreto va con: npx wrangler secret put GITHUB_CLIENT_SECRET
+    "GITHUB_CLIENT_ID": "Ov23lilTUABWDK9AXGwh",
+    // enea-tech
+    "UTENTE_GITHUB_ID": "129226350",
+    // l'indirizzo che Claude usa; in locale: npx wrangler dev --var MCP_RESOURCE:http://localhost:8787/mcp
+    "MCP_RESOURCE": "https://radici.eneapalumbo2.workers.dev/mcp"
+  },
+  // creati dal primo deploy (in locale wrangler dev li simula)
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "9cda18a61912423b835ed920f2704b4f" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "radici-db", "database_id": "08dba060-6b7b-45f4-b1cf-ba808ab57004", "migrations_dir": "migrations" }],
+  // solo l'indirizzo radici.….workers.dev, niente indirizzi di anteprima per ogni versione
+  "workers_dev": true,
+  "preview_urls": false
+}

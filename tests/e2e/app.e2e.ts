@@ -199,6 +199,7 @@ test('in orizzontale e sul computer si vedono tutti e 16 gli step', async ({ pag
 })
 
 test('ogni comando visibile è grande almeno 44 px', async ({ page }) => {
+  test.slow() // passa da quasi tutte le finestre: su WebKit supera i 30 s
   const controlla = async (dove: string) => {
     const misure = await page
       .locator('button:visible, select:visible, input:visible')
@@ -245,6 +246,10 @@ test('ogni comando visibile è grande almeno 44 px', async ({ page }) => {
   await page.getByRole('textbox', { name: 'La risposta di Claude' }).fill('bpm: 95')
   await page.getByRole('button', { name: 'Controlla' }).click()
   await controlla('Importa da Claude su iPhone')
+  await page.keyboard.press('Escape')
+  // Fase 8: la finestra di Radici online
+  await (await apriFile(page)).getByRole('button', { name: 'Radici online…' }).click()
+  await controlla('Radici online su iPhone')
   await page.keyboard.press('Escape')
   // basso e accordi, con le loro finestre
   await page.getByRole('button', { name: 'Accordi', exact: true }).click()
@@ -1307,4 +1312,143 @@ test('Versioni: nascono salvando, Torna a questa rimette quella vecchia; un beat
   await expect(step(page, 'Clap', 3)).toHaveAttribute('aria-pressed', 'false')
   await expect(page.locator('.avviso')).toHaveText(/^Versione rimessa/)
   await expect(barraBeat(page)).toHaveAccessibleName('Due versioni, non salvato. Apri I miei beat')
+})
+
+// ---------- Fase 8: Radici online (il centralino è finto: risponde page.route) ----------
+interface Richiesta {
+  metodo: string
+  strada: string
+  corpo: { progetto?: { name: string; bpm: number }; aggiornato?: number } | undefined
+  token: string | undefined
+}
+
+async function centralinoFinto(page: Page) {
+  const richieste: Richiesta[] = []
+  const stato = { proposte: [] as unknown[] }
+  const cors = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  }
+  await page.route('**/api/**', async (route) => {
+    const req = route.request()
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    const strada = new URL(req.url()).pathname
+    const dati = req.postData()
+    richieste.push({ metodo: req.method(), strada, corpo: dati ? JSON.parse(dati) : undefined, token: req.headers().authorization })
+    const json = (corpo: unknown) => route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(corpo) })
+    if (strada === '/api/collega') return json({ codice: 'ABCD-EFGH', segreto: 'segreto', indirizzo: 'https://radici.test/collega?codice=ABCD-EFGH' })
+    if (strada === '/api/collega/attesa') {
+      // la prima volta il codice non è ancora approvato
+      const volte = richieste.filter((r) => r.strada === strada).length
+      return json(volte < 2 ? { pronto: false } : { pronto: true, token: 'token-di-prova', utente: 'enea-tech' })
+    }
+    if (strada === '/api/beat' && req.method() === 'GET') return json([])
+    if (strada === '/api/proposte' && req.method() === 'GET') return json(stato.proposte)
+    return json({ ok: true })
+  })
+  const put = () => richieste.filter((r) => r.metodo === 'PUT').at(-1)
+  const cancellato = (strada: string) => richieste.some((r) => r.metodo === 'DELETE' && r.strada === strada)
+  return { richieste, stato, put, cancellato }
+}
+
+const striscia = (page: Page) => page.getByRole('region', { name: 'Proposta di Claude' })
+/** l'app guarda le proposte quando torna in primo piano */
+const tornaInPrimoPiano = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+
+test.describe('Radici online', () => {
+  // il service worker non deve rispondere al posto del centralino finto
+  test.use({ serviceWorkers: 'block' })
+
+  test('Collega con il codice, Salva manda il beat, la proposta di Claude si controlla e si usa, Scollega', async ({ page }) => {
+    const errori = raccogliErrori(page)
+    const c = await centralinoFinto(page)
+    await apri(page)
+    await apriDalFile(page, 'Radici online…')
+    const online = finestra(page, 'Radici online e Claude')
+    await online.getByRole('button', { name: 'Collega' }).click()
+    await expect(online.getByText('ABCD-EFGH')).toBeFocused()
+    await expect(online.getByRole('link', { name: 'Apri la pagina di accesso' })).toHaveAttribute('href', /^https:\/\/.+\/collega\?codice=ABCD-EFGH$/)
+    await expect(online).toContainText('Collegata come enea-tech', { timeout: 10_000 })
+    await expect(online.getByRole('textbox', { name: 'Indirizzo per Claude' })).toHaveValue(/^https:\/\/.+\/mcp$/)
+    await page.keyboard.press('Escape')
+
+    await salvaConNome(page, 'Sole di Lecce')
+    await expect.poll(() => c.put()?.corpo?.progetto?.name).toBe('Sole di Lecce')
+    const put = c.put()!
+    expect(put.token).toBe('Bearer token-di-prova')
+    const id = put.strada.split('/').pop()!
+
+    c.stato.proposte = [
+      {
+        beatId: decodeURIComponent(id),
+        nome: 'Sole di Lecce',
+        progetto: { ...put.corpo!.progetto, bpm: 96 },
+        spiegazione: 'Un filo più veloce.',
+        baseAggiornato: put.corpo!.aggiornato,
+        creata: 1,
+      },
+    ]
+    await tornaInPrimoPiano(page)
+    await expect(striscia(page)).toContainText('Claude ha preparato una versione di “Sole di Lecce”.')
+    await striscia(page).getByRole('button', { name: 'Controlla' }).click()
+    const proposta = finestra(page, 'Proposta di Claude')
+    await expect(proposta).toContainText('Un filo più veloce.')
+    await expect(proposta.getByRole('listitem')).toHaveText(['Velocità: 90 → 96 BPM'])
+    // l'ascolto e la finestra non toccano il beat
+    await expect(velocita(page)).toHaveText('90 BPM')
+    await expect(proposta.getByRole('heading', { name: 'Claude dice' })).toBeFocused()
+    await proposta.getByRole('button', { name: 'Usa questa versione' }).click()
+    await expect(proposta).toBeHidden()
+    // la striscia è sparita: il fuoco torna su File, non in cima alla pagina
+    await expect(page.getByRole('button', { name: 'File', exact: true })).toBeFocused()
+    await expect(velocita(page)).toHaveText('96 BPM')
+    await expect(barraBeat(page)).toHaveAccessibleName('Sole di Lecce, salvato. Apri I miei beat')
+    await expect.poll(() => c.cancellato(`/api/proposte/${id}`)).toBe(true)
+    await expect(striscia(page)).toBeHidden()
+    // "Da Claude" è un salvataggio: anche lui va online
+    await expect.poll(() => c.put()?.corpo?.progetto?.bpm).toBe(96)
+
+    await apriDalFile(page, 'Radici online…')
+    await online.getByRole('button', { name: 'Scollega' }).click()
+    await expect.poll(() => c.cancellato('/api/sessione')).toBe(true)
+    await apriDalFile(page, 'Radici online…')
+    await expect(online.getByRole('button', { name: 'Collega' })).toBeVisible()
+    expect(errori).toEqual([])
+  })
+
+  test('Non la voglio scarta la proposta; un beat che non è sul telefono si apre come beat nuovo', async ({ page }) => {
+    const c = await centralinoFinto(page)
+    await page.addInitScript(() => localStorage.setItem('radici-online', JSON.stringify({ token: 'token-di-prova', utente: 'enea-tech' })))
+    await apri(page)
+    await salvaConNome(page, 'Notte')
+    await expect.poll(() => c.put()?.corpo?.progetto?.name).toBe('Notte')
+    const put = c.put()!
+    const id = put.strada.split('/').pop()!
+    c.stato.proposte = [
+      { beatId: 'dal-computer', nome: 'Dal computer', progetto: { ...put.corpo!.progetto, name: 'Dal computer', bpm: 100 }, spiegazione: 'Prova.', baseAggiornato: 1, creata: 2 },
+      { beatId: decodeURIComponent(id), nome: 'Notte', progetto: { ...put.corpo!.progetto, bpm: 120 }, spiegazione: '', baseAggiornato: put.corpo!.aggiornato, creata: 1 },
+      // una proposta rotta non entra
+      { beatId: 'rotta', nome: 'Rotta', progetto: { bpm: 'tanti' }, spiegazione: '', baseAggiornato: 1, creata: 1 },
+    ]
+    await tornaInPrimoPiano(page)
+    await expect(striscia(page)).toContainText('Claude ha preparato una versione di “Dal computer” (e altre 1).')
+    await striscia(page).getByRole('button', { name: 'Controlla' }).click()
+    const proposta = finestra(page, 'Proposta di Claude')
+    await expect(proposta).toContainText('non è su questo telefono')
+    await proposta.getByRole('button', { name: 'Apri come beat nuovo' }).click()
+    await expect(barraBeat(page)).toHaveAccessibleName('Dal computer, non salvato. Apri I miei beat')
+    await expect(velocita(page)).toHaveText('100 BPM')
+    await expect.poll(() => c.cancellato('/api/proposte/dal-computer')).toBe(true)
+
+    await expect(striscia(page)).toContainText('Claude ha preparato una versione di “Notte”.')
+    await striscia(page).getByRole('button', { name: 'Controlla' }).click()
+    await expect(proposta.getByRole('listitem')).toHaveText(['Velocità: 90 → 120 BPM'])
+    await proposta.getByRole('button', { name: 'Non la voglio' }).click()
+    await expect(proposta).toBeHidden()
+    await expect(page.locator('.avviso')).toHaveText('Proposta scartata')
+    await expect.poll(() => c.cancellato(`/api/proposte/${id}`)).toBe(true)
+    await expect(striscia(page)).toBeHidden()
+    await expect(velocita(page)).toHaveText('100 BPM')
+  })
 })
